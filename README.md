@@ -1,0 +1,64 @@
+# FilipBox
+
+Sandbox, w którym jesteś bogiem: kształtuj ląd, zasiedlaj świat stworzeniami,
+zsyłaj katastrofy i patrz, jak rodzą się (i upadają) cywilizacje.
+Natywna gra na macOS napisana w Swift (AppKit), bez zewnętrznych bibliotek.
+
+**Autor:** Filip · **Strona:** https://dabrowki.in
+
+## Wymagania
+
+- macOS 12 lub nowszy (Apple Silicon lub Intel)
+- Narzędzia Swift: wystarczą „Command Line Tools” (`xcode-select --install`) albo Xcode
+
+## Uruchomienie
+
+W Terminalu, w folderze `FilipBox`:
+
+```bash
+swift run -c release
+```
+
+Pierwsza kompilacja trwa ok. minuty. Tryb `release` jest ważny, bo symulacja działa wtedy płynnie.
+
+### Aplikacja .app (Dock, Launchpad)
+
+```bash
+./build_app.sh
+open FilipBox.app
+```
+
+Możesz przeciągnąć `FilipBox.app` do folderu Programy.
+
+## Jak grać
+
+- Wybierz moc na pasku po prawej i klikaj lub maluj po mapie.
+- **Teren:** podnoszenie/obniżanie lądu, woda, piasek, trawa, las, góry, lawa.
+- **Życie:** ludzie, elfy, krasnoludy, orkowie, owce, wilki.
+  Postaw kilka istot jednej rasy na trawie, a po chwili założą osadę.
+  Osady budują domy, rosną, wysyłają osadników, toczą wojny i zawierają pokój.
+- **Moce boga:** ogień, piorun, meteoryt, wulkan, trzęsienie ziemi, zaraza,
+  błogosławieństwo (leczy i daje żywność), gniew boży (usuwa istoty).
+
+### Skróty
+
+| Klawisz | Działanie |
+|---|---|
+| Spacja | pauza / start |
+| 1 / 2 / 3 | prędkość 1× / 3× / 10× |
+| [ ] lub kółko myszy | rozmiar pędzla |
+| N | nowy świat |
+| ⌘Q | wyjście |
+
+## Dane autora
+
+Imię, stronę www i e-mail zmienisz w pliku `Sources/FilipBox/About.swift`.
+Pokazują się w oknie „O grze” i w stopce paska bocznego.
+
+## Pliki
+
+- `World.swift` – świat, generowanie mapy, symulacja istot i cywilizacji, moce
+- `Renderer.swift` – rysowanie pikselowej mapy
+- `GameView.swift` – okno gry, pasek boczny, mysz i klawiatura
+- `Tools.swift` – lista mocy boga
+- `About.swift` – dane autora
