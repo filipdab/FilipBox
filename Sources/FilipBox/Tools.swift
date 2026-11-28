@@ -4,12 +4,14 @@ enum ToolGroup: String, CaseIterable {
     case terrain = "Teren"
     case life = "Życie"
     case powers = "Moce boga"
+    case bombs = "Bomby"
 }
 
 enum Tool: Int, CaseIterable {
     case raise, lower, water, sand, grass, forest, mountain, lava
     case human, elf, dwarf, orc, sheep, wolf
     case fire, lightning, meteor, volcano, earthquake, plague, bless, smite
+    case bomb, napalm, cluster, nuke
 
     var label: String {
         switch self {
@@ -35,6 +37,10 @@ enum Tool: Int, CaseIterable {
         case .plague: return "Zaraza"
         case .bless: return "Błogosławieństwo"
         case .smite: return "Gniew boży"
+        case .bomb: return "Bomba"
+        case .napalm: return "Napalm"
+        case .cluster: return "Bomba kasetowa"
+        case .nuke: return "Bomba atomowa"
         }
     }
 
@@ -42,6 +48,7 @@ enum Tool: Int, CaseIterable {
         switch self {
         case .raise, .lower, .water, .sand, .grass, .forest, .mountain, .lava: return .terrain
         case .human, .elf, .dwarf, .orc, .sheep, .wolf: return .life
+        case .bomb, .napalm, .cluster, .nuke: return .bombs
         default: return .powers
         }
     }
@@ -50,7 +57,25 @@ enum Tool: Int, CaseIterable {
     var oneShot: Bool {
         switch self {
         case .lightning, .meteor, .volcano, .earthquake, .plague, .bless: return true
+        case .bomb, .napalm, .cluster, .nuke: return true
         default: return false
+        }
+    }
+
+    var isBomb: Bool { group == .bombs }
+
+    /// Promień działania na mapie (w kafelkach) dla danego rozmiaru pędzla.
+    func radius(brush: Int) -> Int {
+        switch self {
+        case .meteor: return max(3, brush)
+        case .earthquake: return max(8, brush)
+        case .volcano: return 5
+        case .lightning: return 1
+        case .bomb: return max(2, brush)
+        case .napalm: return brush + 4
+        case .cluster: return brush + 6
+        case .nuke: return 16
+        default: return brush
         }
     }
 
@@ -91,6 +116,10 @@ enum Tool: Int, CaseIterable {
         case .plague: return 0x90C030
         case .bless: return 0xFFE8A0
         case .smite: return 0xE02020
+        case .bomb: return 0x404048
+        case .napalm: return 0xFF6A00
+        case .cluster: return 0x707850
+        case .nuke: return 0xC8F040
         }
     }
 }

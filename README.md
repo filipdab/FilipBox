@@ -39,13 +39,20 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
   Osady budują domy, rosną, wysyłają osadników, toczą wojny i zawierają pokój.
 - **Moce boga:** ogień, piorun, meteoryt, wulkan, trzęsienie ziemi, zaraza,
   błogosławieństwo (leczy i daje żywność), gniew boży (usuwa istoty).
+- **Bomby:** zwykła bomba (krater), napalm (morze ognia), bomba kasetowa
+  (seria wybuchów), bomba atomowa (ogromny krater z jeziorem). Bomby spadają
+  z nieba i wybuchają po chwili od kliknięcia.
+- **Prędkość czasu:** przyciski 1×, 10×, 100× albo „Wpisz”, gdzie podajesz
+  dowolną wartość od 1 do 500. Przy bardzo dużych światach komputer może nie
+  nadążyć, wtedy pasek pokazuje realną prędkość.
 
 ### Skróty
 
 | Klawisz | Działanie |
 |---|---|
 | Spacja | pauza / start |
-| 1 / 2 / 3 | prędkość 1× / 3× / 10× |
+| 1 / 2 / 3 / 4 | prędkość 1× / 10× / 100× / 500× |
+| S | wpisz własną prędkość (1–500) |
 | [ ] lub kółko myszy | rozmiar pędzla |
 | N | nowy świat |
 | ⌘Q | wyjście |

@@ -17,9 +17,15 @@ final class GameView: NSView {
     var mouseIsDown = false
     var mouseTile: (Int, Int)? = nil
     var timer: Timer?
+    static let maxSpeed = 500
+    var realSpeed = 1.0
+    /// Bomby w trakcie spadania.
+    var drops: [(tool: Tool, x: Int, y: Int, brush: Int, left: Int)] = []
+    /// Animacje wybuchów.
+    var blastFx: [(x: Double, y: Double, r: Double, nuke: Bool, age: Int)] = []
 
     enum Action {
-        case tool(Tool), pause, speed(Int), brushMinus, brushPlus, newWorld, about, website
+        case tool(Tool), pause, speed(Int), customSpeed, brushMinus, brushPlus, newWorld, about, website
     }
     var buttons: [(NSRect, Action)] = []
 
@@ -42,7 +48,24 @@ final class GameView: NSView {
 
     @objc func tick() {
         frameCount += 1
-        if !paused { for _ in 0..<speed { world.step() } }
+        if !paused {
+            // Limit czasu na klatkę, żeby okno nie zamarzło przy dużym przyspieszeniu.
+            let start = ProcessInfo.processInfo.systemUptime
+            var done = 0
+            while done < speed {
+                world.step()
+                done += 1
+                if ProcessInfo.processInfo.systemUptime - start > 0.025 { break }
+            }
+            realSpeed = realSpeed * 0.9 + Double(done) * 0.1
+        }
+        for k in drops.indices { drops[k].left -= 1 }
+        for d in drops where d.left <= 0 { world.apply(d.tool, d.x, d.y, d.brush, first: true) }
+        drops.removeAll { $0.left <= 0 }
+        for b in world.blasts { blastFx.append((b.x, b.y, b.r, b.nuke, 0)) }
+        world.blasts.removeAll()
+        for k in blastFx.indices { blastFx[k].age += 1 }
+        blastFx.removeAll { $0.age > ($0.nuke ? 40 : 16) }
         if mouseIsDown, let t = mouseTile, !tool.oneShot {
             holdFrames += 1
             let every = tool.race != nil ? 5 : ((tool == .raise || tool == .lower) ? 3 : 1)
@@ -91,12 +114,7 @@ final class GameView: NSView {
             let ts = mr.width / CGFloat(world.W)
             let cx = mr.minX + (CGFloat(t.0) + 0.5) * ts
             let cy = mr.maxY - (CGFloat(t.1) + 0.5) * ts
-            var r = CGFloat(brush) + 0.5
-            if tool == .meteor { r = CGFloat(max(3, brush)) + 0.5 }
-            if tool == .earthquake { r = CGFloat(max(8, brush)) + 0.5 }
-            if tool == .volcano { r = 5.5 }
-            if tool == .lightning { r = 1.5 }
-            if tool.race != nil { r = CGFloat(brush) + 0.5 }
+            let r = CGFloat(tool.radius(brush: brush)) + 0.5
             let path = NSBezierPath(ovalIn: NSRect(x: cx - r * ts, y: cy - r * ts, width: 2 * r * ts, height: 2 * r * ts))
             path.lineWidth = 1.5
             NSColor(calibratedWhite: 1, alpha: 0.8).setStroke()
@@ -115,6 +133,44 @@ final class GameView: NSView {
             NSColor(calibratedWhite: 0, alpha: 0.55).setFill()
             NSBezierPath(roundedRect: bg, xRadius: 4, yRadius: 4).fill()
             s.draw(at: NSPoint(x: bg.minX + 6, y: bg.minY + 3), withAttributes: attrs)
+        }
+
+        // Spadające bomby i wybuchy
+        let ts = mr.width / CGFloat(world.W)
+        for d in drops {
+            let cx = mr.minX + (CGFloat(d.x) + 0.5) * ts
+            let cy = mr.maxY - (CGFloat(d.y) + 0.5) * ts
+            let k = CGFloat(d.left) / 14
+            let shadow = 4 + (1 - k) * 8
+            NSColor(calibratedWhite: 0, alpha: 0.35).setFill()
+            NSBezierPath(ovalIn: NSRect(x: cx - shadow, y: cy - shadow / 2, width: 2 * shadow, height: shadow)).fill()
+            let by = cy + k * 160
+            let size: CGFloat = d.tool == .nuke ? 9 : 6
+            (d.tool == .nuke ? NSColor(calibratedRed: 0.75, green: 0.9, blue: 0.2, alpha: 1)
+                             : NSColor(calibratedWhite: 0.15, alpha: 1)).setFill()
+            NSBezierPath(ovalIn: NSRect(x: cx - size / 2, y: by - size, width: size, height: size * 2)).fill()
+        }
+        for b in blastFx {
+            let life: CGFloat = b.nuke ? 40 : 16
+            let t = CGFloat(b.age) / life
+            let cx = mr.minX + CGFloat(b.x) * ts
+            let cy = mr.maxY - CGFloat(b.y) * ts
+            let rr = CGFloat(b.r) * ts * (0.3 + 0.9 * t)
+            let rect = NSRect(x: cx - rr, y: cy - rr, width: 2 * rr, height: 2 * rr)
+            if b.nuke {
+                if b.age < 6 {
+                    NSColor(calibratedWhite: 1, alpha: 0.6 * (1 - CGFloat(b.age) / 6)).setFill()
+                    mr.fill(using: .sourceOver)
+                }
+                NSColor(calibratedRed: 1, green: 0.95, blue: 0.7, alpha: 0.8 * (1 - t)).setFill()
+            } else {
+                NSColor(calibratedRed: 1, green: 0.55, blue: 0.1, alpha: 0.85 * (1 - t)).setFill()
+            }
+            NSBezierPath(ovalIn: rect).fill()
+            let ring = NSBezierPath(ovalIn: rect.insetBy(dx: -rr * 0.15, dy: -rr * 0.15))
+            ring.lineWidth = 2
+            NSColor(calibratedRed: 1, green: 0.9, blue: 0.5, alpha: 0.7 * (1 - t)).setStroke()
+            ring.stroke()
         }
 
         if paused {
@@ -180,12 +236,20 @@ final class GameView: NSView {
         y -= 32
 
         // Sterowanie czasem
-        let bw: CGFloat = (sidebarWidth - 24 - 18) / 4
-        button(paused ? "▶︎ Start" : "⏸ Pauza", NSRect(x: left, y: y, width: bw, height: 24), selected: paused, .pause)
-        for (k, s) in [1, 3, 10].enumerated() {
+        var speedInfo = "Prędkość czasu: \(speed)×"
+        if !paused && speed > 1 && realSpeed < Double(speed) * 0.9 {
+            speedInfo += " (realnie ~\(Int(realSpeed.rounded()))×)"
+        }
+        text(speedInfo, left, y + 4, size: 11, color: NSColor(calibratedWhite: 0.8, alpha: 1))
+        y -= 24
+        let bw: CGFloat = (sidebarWidth - 24 - 24) / 5
+        button(paused ? "▶︎" : "⏸", NSRect(x: left, y: y, width: bw, height: 24), selected: paused, .pause)
+        for (k, s) in [1, 10, 100].enumerated() {
             button("\(s)×", NSRect(x: left + CGFloat(k + 1) * (bw + 6), y: y, width: bw, height: 24),
                    selected: speed == s && !paused, .speed(s))
         }
+        button("Wpisz", NSRect(x: left + 4 * (bw + 6), y: y, width: bw, height: 24),
+               selected: ![1, 10, 100].contains(speed) && !paused, .customSpeed)
         y -= 30
         text("Pędzel: \(brush)", left, y + 5, size: 12)
         button("−", NSRect(x: left + 72, y: y, width: 28, height: 24), .brushMinus)
@@ -207,7 +271,7 @@ final class GameView: NSView {
         // Cywilizacje
         y -= 26
         text("CYWILIZACJE (\(civsAlive.count))", left, y, size: 10, bold: true, color: NSColor(calibratedWhite: 0.6, alpha: 1))
-        let top = civsAlive.sorted { $0.pop > $1.pop }.prefix(6)
+        let top = civsAlive.sorted { $0.pop > $1.pop }.prefix(5)
         if top.isEmpty {
             y -= 17
             text("Postaw ludzi, elfy, krasnoludy lub orków.", left, y, size: 11, color: NSColor(calibratedWhite: 0.7, alpha: 1))
@@ -247,6 +311,7 @@ final class GameView: NSView {
         case .tool(let t): tool = t
         case .pause: paused.toggle()
         case .speed(let s): speed = s; paused = false
+        case .customSpeed: askSpeed()
         case .brushMinus: brush = max(1, brush - 1)
         case .brushPlus: brush = min(12, brush + 1)
         case .newWorld:
@@ -255,6 +320,31 @@ final class GameView: NSView {
         case .website:
             if let url = URL(string: About.website) { NSWorkspace.shared.open(url) }
         }
+        needsDisplay = true
+    }
+
+    func askSpeed() {
+        mouseIsDown = false
+        let alert = NSAlert()
+        alert.messageText = "Przyspieszenie czasu"
+        alert.informativeText = "Wpisz, ile razy szybciej ma płynąć czas (od 1 do \(GameView.maxSpeed))."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
+        field.stringValue = "\(speed)"
+        field.placeholderString = "np. 250"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Ustaw")
+        alert.addButton(withTitle: "Anuluj")
+        alert.window.initialFirstResponder = field
+        if alert.runModal() == .alertFirstButtonReturn {
+            let txt = field.stringValue.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "×", with: "")
+            if let v = Int(txt) {
+                speed = max(1, min(GameView.maxSpeed, v))
+                paused = false
+            } else {
+                NSSound.beep()
+            }
+        }
+        window?.makeFirstResponder(self)
         needsDisplay = true
     }
 
@@ -288,7 +378,11 @@ final class GameView: NSView {
             mouseIsDown = true
             mouseTile = t
             holdFrames = 0
-            world.apply(tool, t.0, t.1, brush, first: true)
+            if tool.isBomb {
+                drops.append((tool, t.0, t.1, brush, 14))
+            } else {
+                world.apply(tool, t.0, t.1, brush, first: true)
+            }
         }
     }
 
@@ -313,8 +407,10 @@ final class GameView: NSView {
         case "[", "-": brush = max(1, brush - 1)
         case "]", "=", "+": brush = min(12, brush + 1)
         case "1": speed = 1
-        case "2": speed = 3
-        case "3": speed = 10
+        case "2": speed = 10
+        case "3": speed = 100
+        case "4": speed = GameView.maxSpeed
+        case "s", "S": askSpeed()
         case "n", "N": handle(.newWorld)
         default: super.keyDown(with: e)
         }

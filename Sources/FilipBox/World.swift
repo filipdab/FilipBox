@@ -173,6 +173,8 @@ final class World {
     let cell = 8
     let gridW: Int, gridH: Int
     var grid: [[Creature]]
+    /// Wybuchy do narysowania (efekt wizualny): środek, promień, czy atomowy.
+    var blasts: [(x: Double, y: Double, r: Double, nuke: Bool)] = []
 
     var year: Int { tick / TICKS_PER_YEAR }
 
@@ -922,7 +924,64 @@ final class World {
             log("✨ Boskie błogosławieństwo")
         case .smite:
             hurt(cx, cy, Double(r) + 0.5, 9999)
+        case .bomb:
+            explode(cx, cy, tool.radius(brush: r))
+        case .napalm:
+            let R = tool.radius(brush: r)
+            circle(cx, cy, R) { i, _ in
+                if !terrain[i].isWater { fire[i] = UInt8(50 + rng.i(40)) }
+            }
+            hurt(cx, cy, Double(R), 40)
+            blasts.append((Double(cx) + 0.5, Double(cy) + 0.5, Double(R), false))
+        case .cluster:
+            let R = Double(tool.radius(brush: r))
+            for _ in 0..<9 {
+                let a = rng.range(0, 2 * Double.pi), d = R * rng.d().squareRoot()
+                explode(cx + Int(cos(a) * d), cy + Int(sin(a) * d), 2)
+            }
+        case .nuke:
+            let R = tool.radius(brush: r)
+            circle(cx, cy, R) { i, d in
+                if d < 5 {
+                    setTerrain(i, terrain[i] == .deepWater ? .deepWater : .water)
+                } else if d < 11 {
+                    destroyBuilding(i)
+                    if !terrain[i].isWater {
+                        if terrain[i].level <= 4 { terrain[i] = .ash }
+                        fire[i] = UInt8(40 + rng.i(50))
+                    }
+                } else {
+                    if building[i] != .none && rng.chance(0.5) { destroyBuilding(i) }
+                    if !terrain[i].isWater && rng.chance(0.35) {
+                        if terrain[i].flammable { terrain[i] = .ash }
+                        fire[i] = UInt8(30 + rng.i(40))
+                    }
+                }
+            }
+            hurt(cx, cy, 13, 9999)
+            hurt(cx, cy, Double(R), 70)
+            blasts.append((Double(cx) + 0.5, Double(cy) + 0.5, Double(R), true))
+            log("☢️ Zrzucono bombę atomową!")
         }
+    }
+
+    /// Zwykły wybuch: krater, zniszczone budynki, ogień, ofiary.
+    func explode(_ cx: Int, _ cy: Int, _ R: Int) {
+        guard inb(cx, cy) else { return }
+        circle(cx, cy, R) { i, d in
+            let k = d / Double(max(1, R))
+            if k < 0.35 && !terrain[i].isWater && terrain[i] != .lava {
+                setTerrain(i, .fromLevel(terrain[i].level - 1))
+            }
+            if k < 0.8 { destroyBuilding(i) } else if building[i] != .none && rng.chance(0.4) { destroyBuilding(i) }
+            if !terrain[i].isWater {
+                if k < 0.6 && terrain[i].flammable { terrain[i] = .ash }
+                if rng.chance(k < 0.6 ? 0.8 : 0.3) { fire[i] = UInt8(25 + rng.i(30)) }
+            }
+        }
+        hurt(cx, cy, Double(R) * 0.7, 9999)
+        hurt(cx, cy, Double(R) + 1, 50)
+        blasts.append((Double(cx) + 0.5, Double(cy) + 0.5, Double(R), false))
     }
 
     // MARK: Statystyki
