@@ -4,6 +4,10 @@ Sandbox, w którym jesteś bogiem: kształtuj ląd, zasiedlaj świat stworzeniam
 zsyłaj katastrofy i patrz, jak rodzą się (i upadają) cywilizacje.
 Natywna gra na macOS napisana w Swift (AppKit), bez zewnętrznych bibliotek.
 
+![FilipBox – cały świat](docs/screenshot.png)
+
+![FilipBox – przybliżenie i sterowany ludzik](docs/screenshot-zoom.png)
+
 **Autor:** Filip · **Strona:** https://dabrowki.in
 
 ## Wymagania
