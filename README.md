@@ -72,11 +72,6 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
 | N | nowy świat |
 | ⌘Q | wyjście |
 
-## Dane autora
-
-Imię, stronę www i e-mail zmienisz w pliku `Sources/FilipBox/About.swift`.
-Pokazują się w oknie „O grze” i w stopce paska bocznego.
-
 ## Pliki
 
 - `World.swift` – świat, generowanie mapy, symulacja istot i cywilizacji, moce
