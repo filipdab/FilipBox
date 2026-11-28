@@ -19,7 +19,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleName</key><string>FilipBox</string>
   <key>CFBundleDisplayName</key><string>FilipBox</string>
-  <key>CFBundleIdentifier</key><string>in.dabrowki.filipbox</string>
+  <key>CFBundleIdentifier</key><string>in.dabrowski.filipbox</string>
   <key>CFBundleExecutable</key><string>FilipBox</string>
   <key>CFBundleIconFile</key><string>FilipBox</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -27,7 +27,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>© 2026 Filip · https://dabrowki.in</string>
+  <key>NSHumanReadableCopyright</key><string>© 2026 Filip · https://dabrowski.in</string>
 </dict>
 </plist>
 PLIST

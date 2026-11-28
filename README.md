@@ -8,7 +8,7 @@ Natywna gra na macOS napisana w Swift (AppKit), bez zewnętrznych bibliotek.
 
 ![FilipBox – przybliżenie i sterowany ludzik](docs/screenshot-zoom.png)
 
-**Autor:** Filip · **Strona:** https://dabrowki.in
+**Autor:** Filip · **Strona:** https://dabrowski.in
 
 ## Wymagania
 
