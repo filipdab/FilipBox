@@ -175,6 +175,12 @@ final class World {
     var grid: [[Creature]]
     /// Wybuchy do narysowania (efekt wizualny): środek, promień, czy atomowy.
     var blasts: [(x: Double, y: Double, r: Double, nuke: Bool)] = []
+    /// Dźwięki zdarzeń do odtworzenia przez widok (opróżniane co klatkę).
+    var sounds: [Sfx] = []
+
+    func sfx(_ s: Sfx) {
+        if sounds.count < 16 && !sounds.contains(s) { sounds.append(s) }
+    }
 
     /// Istota, którą steruje gracz (nil = brak).
     var controlled: Creature? = nil
@@ -406,7 +412,7 @@ final class World {
                 if p.hp <= 0 {
                     p.alive = false
                     if p.race == .sheep && c.civ >= 0 { civs[c.civ].food += 10 }
-                    log("🗡 Twój ludzik pokonał: \(describe(p))")
+                    sfx(.hit); log("🗡 Twój ludzik pokonał: \(describe(p))")
                 }
             }
         }
@@ -559,7 +565,7 @@ final class World {
                 if canFound(s.0, s.1, 4) {
                     let v = foundVillage(civ, s.0, s.1)
                     c.village = v.id
-                    log("\(civ.name) zakłada nową osadę")
+                    sfx(.settlement); log("\(civ.name) zakłada nową osadę")
                 }
                 c.settler = nil
             } else if c.stuck > 3 {
@@ -635,7 +641,7 @@ final class World {
                 forEachNear(c.x, c.y, 8) { o in
                     if o.race == c.race && o.civ < 0 { o.civ = civ.id; o.village = v.id }
                 }
-                log("Powstała cywilizacja \(civ.name) (\(c.race.name))")
+                sfx(.civFounded); log("Powstała cywilizacja \(civ.name) (\(c.race.name))")
             }
         }
     }
@@ -702,7 +708,7 @@ final class World {
         for v in villages where v.alive && v.civ == civ.id {
             if building[idx(v.x, v.y)] != .hall {
                 v.alive = false
-                log("Osada \(civ.name) została zniszczona")
+                sfx(.ruin); log("Osada \(civ.name) została zniszczona")
             } else {
                 live.append(v)
             }
@@ -790,7 +796,7 @@ final class World {
                     if close {
                         civ.enemies.insert(o.id)
                         o.enemies.insert(civ.id)
-                        log("⚔️ \(civ.name) wypowiada wojnę \(o.name)!")
+                        sfx(.war); log("⚔️ \(civ.name) wypowiada wojnę \(o.name)!")
                     }
                 }
             }
@@ -798,7 +804,7 @@ final class World {
         for e in Array(civ.enemies) where rng.chance(0.01) {
             civ.enemies.remove(e)
             civs[e].enemies.remove(civ.id)
-            log("🕊 Pokój między \(civ.name) a \(civs[e].name)")
+            sfx(.peace); log("🕊 Pokój między \(civ.name) a \(civs[e].name)")
         }
     }
 
@@ -813,7 +819,7 @@ final class World {
         }
         for v in villages where v.civ == civ.id { v.alive = false }
         for o in civs { o.enemies.remove(civ.id) }
-        log("💀 Cywilizacja \(civ.name) upadła")
+        sfx(.collapse); log("💀 Cywilizacja \(civ.name) upadła")
     }
 
     // MARK: Ogień, lawa, wzrost

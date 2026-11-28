@@ -55,6 +55,8 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
 - **Nazwy królestw:** kliknij królestwo na liście po prawej albo wybierz
   „Zmień nazwę” i kliknij jego terytorium.
 - **Szerokość pędzla:** suwak (1–30) działa na teren, moce i bomby.
+- **Dźwięk:** efekty dźwiękowe są generowane w kodzie gry. Przycisk „Dźwięk” na pasku
+  (albo klawisz M) wycisza grę, a suwak obok ustawia głośność.
 
 ### Skróty
 
@@ -70,6 +72,7 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
 | [ ] lub ⌥ + kółko | szerokość pędzla |
 | WASD / strzałki, F, Esc | sterowanie ludzikiem: ruch, atak, puść |
 | N | nowy świat |
+| M | dźwięk wł. / wył. |
 | ⌘Q | wyjście |
 
 ## Pliki
@@ -79,4 +82,6 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
 - `Icon.swift` – ikona aplikacji (pikselowa kula ziemska)
 - `GameView.swift` – okno gry, pasek boczny, mysz i klawiatura
 - `Tools.swift` – lista mocy boga
+- `ToolIcons.swift` – pikselowe ikonki narzędzi
+- `Sound.swift` – efekty dźwiękowe (synteza w kodzie)
 - `About.swift` – dane autora

@@ -96,37 +96,22 @@ enum Tool: Int, CaseIterable {
         }
     }
 
-    /// Kolor ikonki na przycisku.
-    var swatch: UInt32 {
+    /// Dźwięk przy użyciu narzędzia na mapie (bomby: gwizd spadania, wybuch gra osobno).
+    var sound: Sfx {
         switch self {
-        case .raise: return 0x8A9A56
-        case .lower: return 0x3C6EB4
-        case .water: return 0x2E64B0
-        case .sand: return 0xDCCA8C
-        case .grass: return 0x5CA446
-        case .forest: return 0x24682C
-        case .mountain: return 0x84807C
-        case .lava: return 0xF06E18
-        case .human: return 0xF0C8A0
-        case .elf: return 0xB8E890
-        case .dwarf: return 0xC08050
-        case .orc: return 0x6EAA50
-        case .sheep: return 0xF4F4F4
-        case .wolf: return 0x6E6E78
-        case .fire: return 0xFFA020
-        case .lightning: return 0xFFF060
-        case .meteor: return 0xA05030
-        case .volcano: return 0xC03018
-        case .earthquake: return 0x8C6A40
-        case .plague: return 0x90C030
-        case .bless: return 0xFFE8A0
-        case .smite: return 0xE02020
-        case .bomb: return 0x404048
-        case .napalm: return 0xFF6A00
-        case .cluster: return 0x707850
-        case .nuke: return 0xC8F040
-        case .control: return 0xFFD020
-        case .rename: return 0xB0B8FF
+        case .raise, .lower, .sand, .grass, .forest, .mountain: return .paint
+        case .water: return .water
+        case .lava: return .lava
+        case .human, .elf, .dwarf, .orc, .sheep, .wolf: return .spawn
+        case .fire: return .fire
+        case .lightning: return .lightning
+        case .meteor: return .meteor
+        case .volcano, .earthquake: return .rumble
+        case .plague: return .plague
+        case .bless: return .bless
+        case .smite: return .smite
+        case .bomb, .napalm, .cluster, .nuke: return .whistle
+        case .control, .rename: return .click
         }
     }
 }

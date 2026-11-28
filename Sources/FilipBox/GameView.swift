@@ -35,13 +35,17 @@ final class GameView: NSView {
     // Suwak szerokości pędzla.
     var sliderRect = NSRect.zero
     var draggingSlider = false
+    // Suwak głośności.
+    var volumeRect = NSRect.zero
+    var draggingVolume = false
+    let sound = SoundFX.shared
 
     // Sterowanie ludzikiem: wciśnięte klawisze kierunku.
     var keysDown = Set<String>()
 
     enum Action {
         case tool(Tool), pause, speed(Int), customSpeed, brushMinus, brushPlus, newWorld, about, website
-        case renameCiv(Int), resetZoom, releaseControl
+        case renameCiv(Int), resetZoom, releaseControl, toggleSound
     }
     var buttons: [(NSRect, Action)] = []
 
@@ -49,6 +53,9 @@ final class GameView: NSView {
         world = World(width: GameView.mapW, height: GameView.mapH, seed: UInt64(Date().timeIntervalSince1970 * 1000))
         renderer = Renderer(width: GameView.mapW, height: GameView.mapH)
         super.init(frame: frame)
+        let d = UserDefaults.standard
+        sound.muted = d.bool(forKey: "muted")
+        if d.object(forKey: "volume") != nil { sound.volume = max(0, min(1, d.float(forKey: "volume"))) }
         let t = Timer(timeInterval: 1.0 / 30.0, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -84,13 +91,23 @@ final class GameView: NSView {
         for d in drops where d.left <= 0 { world.apply(d.tool, d.x, d.y, d.brush, first: true) }
         drops.removeAll { $0.left <= 0 }
         for b in world.blasts { blastFx.append((b.x, b.y, b.r, b.nuke, 0)) }
+        if world.blasts.contains(where: { $0.nuke }) {
+            sound.play(.nuke)
+        } else if !world.blasts.isEmpty {
+            sound.play(.boom, gain: min(1.3, 0.8 + 0.1 * Float(world.blasts.count)))
+        }
         world.blasts.removeAll()
+        for s in world.sounds { sound.play(s) }
+        world.sounds.removeAll()
         for k in blastFx.indices { blastFx[k].age += 1 }
         blastFx.removeAll { $0.age > ($0.nuke ? 40 : 16) }
         if mouseIsDown, let t = mouseTile, !tool.oneShot {
             holdFrames += 1
             let every = tool.race != nil ? 5 : ((tool == .raise || tool == .lower) ? 3 : 1)
-            if holdFrames % every == 0 { world.apply(tool, t.0, t.1, brush, first: false) }
+            if holdFrames % every == 0 {
+                world.apply(tool, t.0, t.1, brush, first: false)
+                sound.play(tool.sound)
+            }
         }
         image = renderer.render(world, frame: frameCount)
         needsDisplay = true
@@ -319,23 +336,32 @@ final class GameView: NSView {
                 blue: CGFloat(c & 255) / 255, alpha: 1)
     }
 
-    func button(_ label: String, _ r: NSRect, selected: Bool = false, swatch: UInt32? = nil, _ action: Action) {
+    func button(_ label: String, _ r: NSRect, selected: Bool = false, icon: Tool? = nil, _ action: Action) {
         let path = NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5)
         (selected ? NSColor(calibratedRed: 0.95, green: 0.62, blue: 0.18, alpha: 1)
                   : NSColor(calibratedWhite: 0.2, alpha: 1)).setFill()
         path.fill()
-        let attrs: [NSAttributedString.Key: Any] = [
+        var attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 11, weight: selected ? .bold : .regular),
             .foregroundColor: selected ? NSColor.black : NSColor.white,
         ]
         let s = label as NSString
-        let size = s.size(withAttributes: attrs)
+        var size = s.size(withAttributes: attrs)
+        let room = r.width - (icon != nil ? 36 : 8)
+        if size.width > room {
+            // Długi napis: mniejsza czcionka, żeby nie wychodził poza przycisk.
+            attrs[.font] = NSFont.systemFont(ofSize: 11 * room / size.width, weight: selected ? .bold : .regular)
+            size = s.size(withAttributes: attrs)
+        }
         var tx = r.midX - size.width / 2
-        if let sw = swatch {
-            let sq = NSRect(x: r.minX + 6, y: r.midY - 5, width: 10, height: 10)
-            nsColor(sw).setFill()
-            NSBezierPath(roundedRect: sq, xRadius: 2, yRadius: 2).fill()
-            tx = max(tx, sq.maxX + 5)
+        if let t = icon, let img = ToolIcons.image(t), let ctx = NSGraphicsContext.current?.cgContext {
+            // 16×16 pikseli rysowane jako 24×24 pt (na Retinie 3×3 piksele ekranu na piksel ikony).
+            let sq = NSRect(x: r.minX + 3, y: r.midY - 12, width: 24, height: 24)
+            ctx.saveGState()
+            ctx.interpolationQuality = .none
+            ctx.draw(img, in: sq)
+            ctx.restoreGState()
+            tx = sq.maxX + 5
         }
         s.draw(at: NSPoint(x: tx, y: r.midY - size.height / 2), withAttributes: attrs)
         buttons.append((r, action))
@@ -382,17 +408,26 @@ final class GameView: NSView {
         button("−", NSRect(x: left + inner - 58, y: y, width: 26, height: 20), .brushMinus)
         button("+", NSRect(x: left + inner - 26, y: y, width: 26, height: 20), .brushPlus)
         y -= 18
-        drawSlider(NSRect(x: left, y: y, width: inner, height: 14))
-        y -= 4
+        sliderRect = drawSlider(NSRect(x: left, y: y, width: inner, height: 14),
+                                CGFloat(brush - 1) / CGFloat(GameView.maxBrush - 1))
+
+        // Dźwięk: wyciszenie + głośność
+        y -= 26
+        text("Dźwięk", left, y + 4, size: 11, color: NSColor(calibratedWhite: 0.8, alpha: 1))
+        button(sound.muted ? "🔇 Wył. (M)" : "🔊 Wł. (M)", NSRect(x: left + 46, y: y, width: 78, height: 20),
+               selected: sound.muted, .toggleSound)
+        volumeRect = drawSlider(NSRect(x: left + 134, y: y + 3, width: inner - 134, height: 14),
+                                CGFloat(sound.volume), dim: sound.muted)
+        y -= 2
 
         for g in ToolGroup.allCases {
-            y -= 18
+            y -= 16
             text(g.rawValue.uppercased(), left, y, size: 10, bold: true, color: NSColor(calibratedWhite: 0.6, alpha: 1))
             let tools = Tool.allCases.filter { $0.group == g }
             for (k, t) in tools.enumerated() {
-                if k % 2 == 0 { y -= 25 }
+                if k % 2 == 0 { y -= 30 }
                 let bx = left + CGFloat(k % 2) * (colW + 6)
-                button(t.label, NSRect(x: bx, y: y, width: colW, height: 22), selected: tool == t, swatch: t.swatch, .tool(t))
+                button(t.label, NSRect(x: bx, y: y, width: colW, height: 28), selected: tool == t, icon: t, .tool(t))
             }
         }
 
@@ -400,7 +435,9 @@ final class GameView: NSView {
         y -= 24
         text("KRÓLESTWA (\(civsAlive.count)) · kliknij, by zmienić nazwę", left, y, size: 10, bold: true,
              color: NSColor(calibratedWhite: 0.6, alpha: 1))
-        let top = civsAlive.sorted { $0.pop > $1.pop }.prefix(5)
+        // Tyle królestw, ile zmieści się nad stopką (najwyżej 5).
+        let fit = max(1, min(5, Int((y - 50) / 17)))
+        let top = civsAlive.sorted { $0.pop > $1.pop }.prefix(fit)
         if top.isEmpty {
             y -= 17
             text("Postaw ludzi, elfy, krasnoludy lub orków.", left, y, size: 11, color: NSColor(calibratedWhite: 0.7, alpha: 1))
@@ -417,16 +454,18 @@ final class GameView: NSView {
 
         // Kronika
         y -= 22
-        text("KRONIKA", left, y, size: 10, bold: true, color: NSColor(calibratedWhite: 0.6, alpha: 1))
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10),
-                                                    .foregroundColor: NSColor(calibratedWhite: 0.85, alpha: 1)]
-        for e in world.events.suffix(8).reversed() {
-            if y < 70 { break }
-            let r = NSRect(x: left, y: y - 28, width: inner, height: 26)
-            (e as NSString).draw(with: r, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
-            let h = (e as NSString).boundingRect(with: NSSize(width: inner, height: 26),
-                                                 options: [.usesLineFragmentOrigin], attributes: attrs).height
-            y -= max(14, min(26, ceil(h))) + 2
+        if y > 84 {
+            text("KRONIKA", left, y, size: 10, bold: true, color: NSColor(calibratedWhite: 0.6, alpha: 1))
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10),
+                                                        .foregroundColor: NSColor(calibratedWhite: 0.85, alpha: 1)]
+            for e in world.events.suffix(8).reversed() {
+                if y < 70 { break }
+                let r = NSRect(x: left, y: y - 28, width: inner, height: 26)
+                (e as NSString).draw(with: r, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
+                let h = (e as NSString).boundingRect(with: NSSize(width: inner, height: 26),
+                                                     options: [.usesLineFragmentOrigin], attributes: attrs).height
+                y -= max(14, min(26, ceil(h))) + 2
+            }
         }
 
         // Stopka z autorem
@@ -434,23 +473,39 @@ final class GameView: NSView {
         button(footer, NSRect(x: left, y: 10, width: inner, height: 22), .website)
     }
 
-    func drawSlider(_ r: NSRect) {
-        sliderRect = r.insetBy(dx: 0, dy: -4)
+    /// Rysuje suwak z wartością k (0…1); zwraca obszar do klikania.
+    func drawSlider(_ r: NSRect, _ k: CGFloat, dim: Bool = false) -> NSRect {
         let track = NSRect(x: r.minX, y: r.midY - 2, width: r.width, height: 4)
         NSColor(calibratedWhite: 0.25, alpha: 1).setFill()
         NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
-        let k = CGFloat(brush - 1) / CGFloat(GameView.maxBrush - 1)
         let filled = NSRect(x: track.minX, y: track.minY, width: track.width * k, height: track.height)
-        NSColor(calibratedRed: 0.95, green: 0.62, blue: 0.18, alpha: 1).setFill()
+        (dim ? NSColor(calibratedWhite: 0.45, alpha: 1)
+             : NSColor(calibratedRed: 0.95, green: 0.62, blue: 0.18, alpha: 1)).setFill()
         NSBezierPath(roundedRect: filled, xRadius: 2, yRadius: 2).fill()
         let hx = track.minX + track.width * k
         let knob = NSRect(x: hx - 6, y: r.midY - 6, width: 12, height: 12)
-        NSColor.white.setFill()
+        (dim ? NSColor(calibratedWhite: 0.7, alpha: 1) : NSColor.white).setFill()
         NSBezierPath(ovalIn: knob).fill()
+        return r.insetBy(dx: -4, dy: -4)
+    }
+
+    func setVolume(fromSliderX x: CGFloat) {
+        let r = volumeRect.insetBy(dx: 4, dy: 0)
+        sound.volume = Float(max(0, min(1, (x - r.minX) / r.width)))
+        UserDefaults.standard.set(sound.volume, forKey: "volume")
+        needsDisplay = true
+    }
+
+    func toggleSound() {
+        sound.muted.toggle()
+        UserDefaults.standard.set(sound.muted, forKey: "muted")
+        if !sound.muted { sound.play(.click) }
+        needsDisplay = true
     }
 
     func setBrush(fromSliderX x: CGFloat) {
-        let k = max(0, min(1, (x - sliderRect.minX) / sliderRect.width))
+        let r = sliderRect.insetBy(dx: 4, dy: 0)
+        let k = max(0, min(1, (x - r.minX) / r.width))
         brush = 1 + Int((k * CGFloat(GameView.maxBrush - 1)).rounded())
         needsDisplay = true
     }
@@ -474,6 +529,7 @@ final class GameView: NSView {
         case .renameCiv(let id): askRename(id)
         case .resetZoom: zoom = 1; clampCam()
         case .releaseControl: releaseControl()
+        case .toggleSound: toggleSound()
         }
         needsDisplay = true
     }
@@ -584,11 +640,21 @@ final class GameView: NSView {
             setBrush(fromSliderX: p.x)
             return
         }
-        for (r, a) in buttons.reversed() where r.contains(p) { handle(a); return }
+        if volumeRect.contains(p) {
+            draggingVolume = true
+            setVolume(fromSliderX: p.x)
+            return
+        }
+        for (r, a) in buttons.reversed() where r.contains(p) {
+            if case .toggleSound = a {} else { sound.play(.click) }
+            handle(a)
+            return
+        }
         if let t = tileAt(p) {
             mouseTile = t
             holdFrames = 0
             if tool == .control || tool == .rename {
+                sound.play(.click)
                 clickSpecial(t)
                 return
             }
@@ -598,18 +664,22 @@ final class GameView: NSView {
             } else {
                 world.apply(tool, t.0, t.1, brush, first: true)
             }
+            sound.play(tool.sound)
+            if tool == .volcano { sound.play(.boom) }
         }
     }
 
     override func mouseDragged(with e: NSEvent) {
         let p = convert(e.locationInWindow, from: nil)
         if draggingSlider { setBrush(fromSliderX: p.x); return }
+        if draggingVolume { setVolume(fromSliderX: p.x); return }
         mouseTile = tileAt(p)
     }
 
     override func mouseUp(with e: NSEvent) {
         mouseIsDown = false
         draggingSlider = false
+        draggingVolume = false
     }
 
     override func mouseMoved(with e: NSEvent) {
@@ -712,6 +782,7 @@ final class GameView: NSView {
         case "0": handle(.resetZoom)
         case "s", "S": askSpeed()
         case "n", "N": handle(.newWorld)
+        case "m", "M": toggleSound()
         default: super.keyDown(with: e)
         }
     }
