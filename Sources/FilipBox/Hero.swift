@@ -56,9 +56,10 @@ extension World {
     }
 
     /// Atak sterowanego ludzika (klawisz F): najbliższa istota w zasięgu broni.
-    func heroAttack(_ c: Creature) {
+    func heroAttack(_ c: Creature, target: Creature? = nil) {
         guard c.cd == 0 else { return }
-        guard let p = nearest(c.x, c.y, c.weapon.range, { $0 !== c }) else { return }
+        guard let p = target ?? nearest(c.x, c.y, c.weapon.range, { $0 !== c }) else { return }
+        swing = (c.x, c.y, p.x, p.y, 0)
         let dmg = max(c.attackPower, 6) * rng.range(0.9, 1.3)
         if c.weapon == .bow {
             arrows.append((c.x, c.y - 0.4, p.x, p.y - 0.4, 0))
@@ -77,16 +78,21 @@ extension World {
     }
 
     /// Burzenie budynku albo ścinanie drzewa obok ludzika (klawisz G); pochodnia podpala.
-    func heroWork(_ c: Creature) {
+    /// Najdalej od ludzika (w kafelkach) do budynku lub drzewa, które może burzyć / ścinać.
+    static let workReach = 2.6
+
+    func heroWork(_ c: Creature, tile: Int? = nil) {
         guard c.cd == 0 else { return }
         let cx = Int(c.x), cy = Int(c.y)
         var bestB = -1, bestT = -1, db = Double.infinity, dt = Double.infinity
-        for y in (cy - 2)...(cy + 2) {
-            for x in (cx - 2)...(cx + 2) where inb(x, y) {
+        let tiles: [(Int, Int)] = tile.map { [($0 % W, $0 / W)] }
+            ?? ((cy - 2)...(cy + 2)).flatMap { y in ((cx - 2)...(cx + 2)).map { ($0, y) } }
+        for (x, y) in tiles where inb(x, y) {
+            do {
                 let i = idx(x, y)
                 let dx = Double(x) + 0.5 - c.x, dy = Double(y) + 0.5 - c.y
                 let d = dx * dx + dy * dy
-                if d > 2.6 * 2.6 { continue }
+                if d > World.workReach * World.workReach { continue }
                 if building[i] != .none && d < db { db = d; bestB = i }
                 if terrain[i] == .forest && building[i] == .none && d < dt { dt = d; bestT = i }
             }
@@ -94,6 +100,7 @@ extension World {
         let target = bestB >= 0 ? bestB : bestT
         guard target >= 0 else { return }
         c.cd = 7
+        swing = (c.x, c.y, Double(target % W) + 0.5, Double(target / W) + 0.5, 0)
         if c.weapon == .torch {
             ignite(target)
             sfx(.fire)
@@ -132,6 +139,70 @@ extension World {
             }
             sfx(.chop)
         }
+    }
+
+    /// Lewy przycisk myszy podczas sterowania (kursor w punkcie px, py mapy):
+    /// istota pod kursorem → cios / strzał; budynek albo drzewo → burzenie / ścinanie;
+    /// zwykły teren → kopanie (obniża ląd), pochodnia → podpalenie. Zwraca podpowiedź, gdy cel jest za daleko.
+    @discardableResult
+    func heroClick(_ c: Creature, _ px: Double, _ py: Double) -> String? {
+        guard c.cd == 0 else { return nil }
+        let far = "Za daleko — podejdź bliżej (WASD / strzałki)"
+        if let t = nearest(px, py, 1.2, { $0 !== c }) {
+            if dist(c, t) > c.weapon.range + 0.3 { return far }
+            swingAt(c, t.x, t.y)
+            heroAttack(c, target: t)
+            return nil
+        }
+        let ix = Int(px), iy = Int(py)
+        guard inb(ix, iy) else { return nil }
+        let i = idx(ix, iy)
+        let dx = Double(ix) + 0.5 - c.x, dy = Double(iy) + 0.5 - c.y
+        if dx * dx + dy * dy > World.workReach * World.workReach {
+            if c.weapon == .bow { return "Łukiem celuj w istotę (zasięg 7 pól)" }
+            return far
+        }
+        swingAt(c, Double(ix) + 0.5, Double(iy) + 0.5)
+        if building[i] != .none || terrain[i] == .forest {
+            heroWork(c, tile: i)
+            return nil
+        }
+        if c.weapon == .torch {
+            ignite(i); c.cd = 7; sfx(.fire)
+            return nil
+        }
+        heroDig(c, i)
+        return nil
+    }
+
+    /// Kopanie: kilka uderzeń obniża teren o jeden poziom (nie do lawy, nie pod wodą).
+    func heroDig(_ c: Creature, _ i: Int) {
+        let t = terrain[i]
+        guard !t.isWater, t != .lava else { return }
+        let power = [1, 1, 1, 3, 0, 0][c.weapon.rawValue] + (c.strength >= 12 ? 1 : 0)
+        guard power > 0 else { return }
+        c.cd = 7
+        let key = -1 - i                                  // osobny licznik niż przy budynkach i drzewach
+        let dmg = (tileDamage[key] ?? 0) + power
+        let need = t.level >= 5 ? 6 : 4                   // góry i śnieg są twardsze
+        sfx(.chop)
+        guard dmg >= need else { tileDamage[key] = dmg; return }
+        tileDamage[key] = nil
+        if t.level >= 4 { c.stone += 2 } else { c.sand += 2 }
+        setTerrain(i, .fromLevel(t.level - 1))
+    }
+
+    func swingAt(_ c: Creature, _ x: Double, _ y: Double) {
+        swing = (c.x, c.y, x, y, 0)
+    }
+
+    /// Istoty w pobliżu sterowanej postaci (do przełączenia w panelu), najbliższe pierwsze.
+    func heroNeighbours(_ c: Creature, _ n: Int) -> [Creature] {
+        var list: [(Double, Creature)] = []
+        forEachNear(c.x, c.y, 20) { o in if o !== c { list.append((self.dist(c, o), o)) } }
+        let people = list.filter { !$0.1.race.isAnimal }.sorted { $0.0 < $1.0 }
+        let animals = list.filter { $0.1.race.isAnimal }.sorted { $0.0 < $1.0 }
+        return Array((people + animals).prefix(n).map { $0.1 })
     }
 
     func heroDrink(_ c: Creature) -> Bool {

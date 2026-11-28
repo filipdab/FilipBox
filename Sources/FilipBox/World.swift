@@ -119,7 +119,7 @@ final class Creature {
     var armor: ArmorKind = .none
     var shield = false
     var potions = 0
-    var wood = 0, stone = 0
+    var wood = 0, stone = 0, sand = 0
 
     init(id: Int, race: Race, x: Double, y: Double, age: Double, lifespan: Double) {
         self.id = id
@@ -206,6 +206,8 @@ final class World {
     var tileDamage: [Int: Int] = [:]
     /// Lecące strzały (efekt wizualny): skąd, dokąd, wiek w klatkach.
     var arrows: [(x0: Double, y0: Double, x1: Double, y1: Double, age: Int)] = []
+    /// Zamach bronią sterowanej postaci (efekt wizualny): skąd, w którą stronę, wiek w klatkach.
+    var swing: (x: Double, y: Double, tx: Double, ty: Double, age: Int) = (0, 0, 0, 0, 99)
 
     var year: Int { tick / TICKS_PER_YEAR }
 

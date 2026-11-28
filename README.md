@@ -50,13 +50,15 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
   dowolną wartość od 1 do 500. Przy bardzo dużych światach komputer może nie
   nadążyć, wtedy pasek pokazuje realną prędkość.
 
-- **Sterowanie ludzikiem:** wybierz „Steruj ludzikiem” i kliknij istotę.
-  WASD lub strzałki – ruch, kliknięcie na mapie – idź tam, F – atak, G – burz budynek / ścinaj
-  drzewo obok, Q – wypij miksturę, Esc – puść. Na mapie pojawia się panel postaci, w którym
-  zmienisz jej imię i cechy (siła, zręczność, wytrzymałość, nieśmiertelność), dasz broń
-  (miecz, topór, młot, łuk, pochodnia), zbroję, tarczę i mikstury. Łuk strzela na odległość,
-  młot najszybciej burzy domy, topór ścina drzewa, pochodnia podpala. Broń i zbroję widać
-  na pikselowej postaci.
+- **Sterowanie ludzikiem:** wybierz „Steruj ludzikiem” i kliknij istotę. Ruch: WASD lub strzałki.
+  Lewy przycisk myszy to akcja postaci w stronę kursora: cios w istotę (łuk strzela na 7 pól),
+  burzenie budynku, ścinanie drzewa albo kopanie (obniża teren, daje kamień lub piasek);
+  pochodnia podpala. Przytrzymany przycisk powtarza akcję. F – atak najbliższej istoty,
+  G – burzenie / ścinanie obok, Q – mikstura. Puszczenie i zmiana postaci są tylko w panelu
+  postaci („Wybierz inną” + kliknięcie istoty, „Najbliższa” albo lista osób obok) oraz
+  pod klawiszami Esc (puść) i Tab (najbliższa). W panelu zmienisz też imię i cechy
+  (siła, zręczność, wytrzymałość, nieśmiertelność), broń (miecz, topór, młot, łuk, pochodnia),
+  zbroję, tarczę i mikstury. Broń i zbroję widać na pikselowej postaci.
 - **Zapis świata:** „Zapisz świat” (⌘S) i „Wczytaj” (⌘O) na pasku albo w menu „Świat”.
   Zapis obejmuje cały świat: mapę, istoty z ekwipunkiem, królestwa, osady i kronikę.
   Domyślny folder: `~/Library/Application Support/FilipBox/Zapisy` (pliki `.filipbox`).
@@ -78,7 +80,7 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
 | prawy przycisk + przeciąganie, dwa palce w bok, Shift + przewijanie, strzałki | przesuwanie mapy |
 | 0 | cała mapa (bez przybliżenia) |
 | [ ] lub ⌥ + kółko | szerokość pędzla |
-| WASD / strzałki, F, G, Q, Esc | sterowanie ludzikiem: ruch, atak, burzenie / ścinanie, mikstura, puść |
+| WASD / strzałki, lewy przycisk, F, G, Q, Tab, Esc | sterowanie ludzikiem: ruch, akcja w stronę kursora, atak, burzenie / ścinanie, mikstura, następna postać, puść |
 | N | nowy świat |
 | M | dźwięk wł. / wył. |
 | ⌘S / ⌘O | zapisz / wczytaj świat |

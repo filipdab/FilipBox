@@ -44,6 +44,12 @@ final class GameView: NSView {
     var keysDown = Set<String>()
     /// Obszar panelu postaci na mapie (kliknięcia w nim nie trafiają w mapę).
     var heroPanelRect = NSRect.zero
+    /// Tryb wyboru innej postaci kliknięciem (włączany w panelu postaci).
+    var pickMode = false
+    /// Kursor przytrzymanego lewego przycisku podczas sterowania (powtarzane ciosy).
+    var heroCursor: NSPoint? = nil
+    /// Krótka podpowiedź na mapie (tekst, pozostałe klatki).
+    var heroHint: (String, Int)? = nil
 
     enum Action {
         case tool(Tool), pause, speed(Int), customSpeed, brushMinus, brushPlus, newWorld, about, website
@@ -51,6 +57,7 @@ final class GameView: NSView {
         case saveWorld, loadWorld
         case stat(Int, Int), weapon(Weapon), armor(ArmorKind), toggleShield, toggleImmortal
         case potionAdd, potionDrink, heroAttack, heroWork, renameHero, healHero
+        case pickMode, nextHero, switchTo(Int)
     }
     var buttons: [(NSRect, Action)] = []
 
@@ -108,7 +115,10 @@ final class GameView: NSView {
         blastFx.removeAll { $0.age > ($0.nuke ? 40 : 16) }
         for k in world.arrows.indices { world.arrows[k].age += 1 }
         world.arrows.removeAll { $0.age > 6 }
-        if mouseIsDown, let t = mouseTile, !tool.oneShot {
+        world.swing.age += 1
+        if let h = heroHint { heroHint = h.1 > 1 ? (h.0, h.1 - 1) : nil }
+        if mouseIsDown, let p = heroCursor, world.controlled != nil { heroClick(at: p) }
+        if mouseIsDown, heroCursor == nil, world.controlled == nil, let t = mouseTile, !tool.oneShot {
             holdFrames += 1
             let every = tool.race != nil ? 5 : ((tool == .raise || tool == .lower) ? 3 : 1)
             if holdFrames % every == 0 {
@@ -281,6 +291,20 @@ final class GameView: NSView {
             NSColor(calibratedRed: 0.95, green: 0.9, blue: 0.75, alpha: 0.95).setStroke()
             path.stroke()
         }
+        // Zamach bronią
+        if world.swing.age < 5, let c = world.controlled, c.alive {
+            let sw = world.swing
+            let ang = atan2(-(sw.ty - sw.y), sw.tx - sw.x)                 // w układzie okna oś y rośnie w górę
+            let hx = mr.minX + CGFloat(c.x) * ts, hy = mr.maxY - CGFloat(c.y - 0.4) * ts
+            let rad = ts * 1.3, t = CGFloat(sw.age) / 5
+            let arc = NSBezierPath()
+            let a0 = CGFloat(ang * 180 / .pi) + 70 - 140 * t
+            arc.appendArc(withCenter: NSPoint(x: hx, y: hy), radius: rad, startAngle: a0, endAngle: a0 - 50, clockwise: true)
+            arc.lineWidth = max(1.5, ts * 0.3)
+            arc.lineCapStyle = .round
+            NSColor(calibratedWhite: 1, alpha: 0.85 * (1 - t)).setStroke()
+            arc.stroke()
+        }
         NSGraphicsContext.restoreGraphicsState()
 
         let vm = visibleMap
@@ -325,6 +349,15 @@ final class GameView: NSView {
             label("Kliknij istotę na mapie, żeby nią sterować", at: NSPoint(x: vm.minX + 10, y: topY), size: 12)
         } else if tool == .rename {
             label("Kliknij terytorium lub mieszkańca królestwa, żeby zmienić jego nazwę", at: NSPoint(x: vm.minX + 10, y: topY), size: 12)
+        }
+
+        if let h = heroHint, world.controlled != nil {
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .medium)]
+            let w = (h.0 as NSString).size(withAttributes: attrs).width + 12
+            label(h.0, at: NSPoint(x: vm.midX - w / 2, y: vm.minY + 34), size: 13)
+        }
+        if pickMode, world.controlled != nil {
+            label("🎯 Kliknij istotę, którą chcesz sterować · Esc – anuluj", at: NSPoint(x: vm.midX - 170, y: vm.maxY - 34), size: 13)
         }
 
         drawSidebar()
@@ -555,13 +588,15 @@ final class GameView: NSView {
         case .saveWorld: saveWorld()
         case .loadWorld: loadWorld()
         case .stat, .weapon, .armor, .toggleShield, .toggleImmortal, .potionAdd, .potionDrink,
-             .heroAttack, .heroWork, .renameHero, .healHero:
+             .heroAttack, .heroWork, .renameHero, .healHero, .pickMode, .nextHero, .switchTo:
             heroAction(a)
         }
         needsDisplay = true
     }
 
     func releaseControl() {
+        pickMode = false
+        heroCursor = nil
         if world.controlled != nil {
             world.takeControl(nil)
             world.log("🎮 Puszczasz ludzika wolno")
@@ -678,6 +713,22 @@ final class GameView: NSView {
             return
         }
         if heroPanelRect.contains(p) { return }
+        // Sterowana postać: lewy przycisk to akcja postaci (albo wybór innej w trybie wyboru).
+        if let c = world.controlled, c.alive {
+            guard tileAt(p) != nil else { return }
+            if pickMode {
+                let r = mapRect
+                let x = Double((p.x - r.minX) / r.width) * Double(world.W), y = Double((r.maxY - p.y) / r.height) * Double(world.H)
+                world.rebuildGrid()
+                if let o = world.nearest(x, y, 2.5, { $0 !== c }) { world.takeControl(o); pickMode = false; sound.play(.click) }
+                else { NSSound.beep() }
+                return
+            }
+            mouseIsDown = true
+            heroCursor = p
+            heroClick(at: p)
+            return
+        }
         if let t = tileAt(p) {
             mouseTile = t
             holdFrames = 0
@@ -701,6 +752,7 @@ final class GameView: NSView {
         let p = convert(e.locationInWindow, from: nil)
         if draggingSlider { setBrush(fromSliderX: p.x); return }
         if draggingVolume { setVolume(fromSliderX: p.x); return }
+        if heroCursor != nil { heroCursor = p; mouseTile = tileAt(p); return }
         mouseTile = tileAt(p)
     }
 
@@ -708,6 +760,16 @@ final class GameView: NSView {
         mouseIsDown = false
         draggingSlider = false
         draggingVolume = false
+        heroCursor = nil
+    }
+
+    /// Akcja sterowanej postaci w stronę punktu okna (lewy przycisk myszy).
+    func heroClick(at p: NSPoint) {
+        guard let c = world.controlled, c.alive, tileAt(p) != nil else { return }
+        let r = mapRect
+        let x = Double((p.x - r.minX) / r.width) * Double(world.W), y = Double((r.maxY - p.y) / r.height) * Double(world.H)
+        world.rebuildGrid()
+        if let msg = world.heroClick(c, x, y), heroHint == nil || heroHint!.0 != msg { heroHint = (msg, 60) }
     }
 
     override func mouseMoved(with e: NSEvent) {
@@ -793,7 +855,11 @@ final class GameView: NSView {
             }
             return
         }
-        if e.keyCode == 53 { releaseControl(); return }   // Esc
+        if e.keyCode == 53 {                               // Esc
+            if pickMode { pickMode = false } else { releaseControl() }
+            return
+        }
+        if e.keyCode == 48, world.controlled != nil { heroAction(.nextHero); return }   // Tab
         let ch = e.charactersIgnoringModifiers ?? ""
         if world.controlled != nil && (ch == "f" || ch == "F" || ch == "e" || ch == "E") {
             world.controlAttack = true

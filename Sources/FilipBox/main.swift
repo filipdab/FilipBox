@@ -73,6 +73,24 @@ if CommandLine.arguments.contains("--selftest") {
         for _ in 0..<12 { hero.cd = 0; w.heroWork(hero) }
         demolished = w.building[b] == .none ? "zburzony" : "NIE zburzony"
     }
+    // Lewy przycisk: kopanie terenu i cios w istotę pod kursorem.
+    var clickTest: [String] = []
+    let gx = min(w.W - 2, Int(hero.x) + 1), gy = Int(hero.y)
+    let gi = w.idx(gx, gy)
+    w.building[gi] = .none; w.terrain[gi] = .hills
+    hero.cd = 0; w.rebuildGrid(); w.heroClick(hero, Double(gx) + 0.5, Double(gy) + 0.5)   // młot + duża siła: 1 uderzenie = 1 poziom
+    clickTest.append(w.terrain[gi] == .grass ? "kopanie OK (piasek \(hero.sand))" : "kopanie BŁĄD (\(w.terrain[gi]))")
+    w.terrain[w.idx(Int(hero.x), Int(hero.y))] = .grass
+    if let sheep = w.spawn(.sheep, hero.x + 0.8, hero.y) {
+        let before = sheep.hp
+        hero.cd = 0; w.rebuildGrid()
+        w.heroClick(hero, sheep.x, sheep.y)
+        clickTest.append(sheep.hp < before || !sheep.alive ? "cios OK" : "cios BŁĄD")
+        let farMsg = w.heroClick(hero, hero.x + 30 < Double(w.W) ? hero.x + 30 : hero.x - 30, hero.y)
+        clickTest.append(farMsg != nil || hero.cd > 0 ? "za daleko OK" : "za daleko BŁĄD")
+    }
+    print("Akcje myszą: " + clickTest.joined(separator: ", "))
+    if clickTest.contains(where: { $0.contains("BŁĄD") }) { print("BŁĄD: akcje myszą"); exit(1) }
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("filipbox-selftest.filipbox")
     do {
         try w.save(to: url)

@@ -17,6 +17,7 @@ struct SaveFile: Codable {
         var weapon, armor: Int
         var shield: Bool
         var potions, wood, stone: Int
+        var sand: Int?
     }
     struct K: Codable {
         var id: Int, race: Int, name: String, color: UInt32
@@ -70,7 +71,7 @@ extension World {
                        foe: c.foe.flatMap { $0.alive ? $0.id : nil }, name: c.name,
                        strength: c.strength, agility: c.agility, toughness: c.toughness, immortal: c.immortal,
                        weapon: c.weapon.rawValue, armor: c.armor.rawValue, shield: c.shield,
-                       potions: c.potions, wood: c.wood, stone: c.stone)
+                       potions: c.potions, wood: c.wood, stone: c.stone, sand: c.sand)
         }
         let ks = civs.map { k in
             SaveFile.K(id: k.id, race: k.race.rawValue, name: k.name, color: k.color, food: k.food, houses: k.houses,
@@ -145,7 +146,7 @@ extension World {
             o.immortal = c.immortal
             o.weapon = Weapon(rawValue: c.weapon) ?? .fists
             o.armor = ArmorKind(rawValue: c.armor) ?? .none
-            o.shield = c.shield; o.potions = max(0, c.potions); o.wood = max(0, c.wood); o.stone = max(0, c.stone)
+            o.shield = c.shield; o.potions = max(0, c.potions); o.wood = max(0, c.wood); o.stone = max(0, c.stone); o.sand = max(0, c.sand ?? 0)
             byId[c.id] = o
             return o
         }

@@ -6,7 +6,7 @@ extension GameView {
 
     func drawHeroPanel(_ c: Creature, x: CGFloat, top: CGFloat) {
         let w: CGFloat = 316, pad: CGFloat = 10
-        let rows: [CGFloat] = [26, 22, 18, 24, 20, 18, 24, 24, 18, 24, 24, 18, 24, 18, 26, 18]
+        let rows: [CGFloat] = [26, 22, 18, 24, 20, 18, 24, 24, 18, 24, 24, 18, 24, 18, 26, 18, 24, 24, 30]
         let h = rows.reduce(0, +) + pad * 2
         let panel = NSRect(x: x, y: top - h, width: w, height: h)
         heroPanelRect = panel
@@ -75,7 +75,7 @@ extension GameView {
         }
         y -= 24
         button(c.shield ? "🛡 Tarcza ✓" : "🛡 Tarcza", NSRect(x: L, y: y + 2, width: 96, height: 21), selected: c.shield, .toggleShield)
-        text("🪵 Drewno \(c.wood)   🪨 Kamień \(c.stone)", L + 106, y + 6, size: 11, color: light)
+        text("Drewno \(c.wood) · Kamień \(c.stone) · Piasek \(c.sand)", L + 104, y + 6, size: 10.5, color: light)
 
         // Plecak
         header("PLECAK")
@@ -84,23 +84,42 @@ extension GameView {
         button("+1 mikstura", NSRect(x: L + 104, y: y + 2, width: 86, height: 21), .potionAdd)
         button("Wypij (Q)", NSRect(x: L + 196, y: y + 2, width: inner - 196, height: 21), .potionDrink)
 
-        // Akcje
-        header("AKCJE")
+        // Akcje (lewy przycisk myszy robi to samo, celując w kursor)
+        header("AKCJE · lewy przycisk myszy: cios / burzenie / kopanie")
         y -= 26
-        let actW = (inner - 8) / 3
-        button(c.weapon == .bow ? "🏹 Strzał (F)" : "⚔️ Atak (F)", NSRect(x: L, y: y + 2, width: actW, height: 22), .heroAttack)
-        button(c.weapon == .torch ? "🔥 Podpal (G)" : "⛏ Burz/Ścinaj (G)", NSRect(x: L + actW + 4, y: y + 2, width: actW, height: 22), .heroWork)
-        button("Puść (Esc)", NSRect(x: L + 2 * (actW + 4), y: y + 2, width: actW, height: 22), .releaseControl)
-        y -= 18
-        let hint: String
-        switch c.weapon {
-        case .bow: hint = "Łuk strzela na 7 pól. Budynków nie zburzy."
-        case .torch: hint = "Pochodnia podpala cel i budynki/drzewa obok."
-        case .hammer: hint = "Młot najszybciej burzy domy i ratusze."
-        case .axe: hint = "Topór ścina drzewo jednym uderzeniem."
-        default: hint = "WASD/strzałki – ruch · klik na mapie – idź tam"
+        let actW = (inner - 4) / 2
+        button(c.weapon == .bow ? "🏹 Strzał w najbliższego (F)" : "⚔️ Atak najbliższego (F)", NSRect(x: L, y: y + 2, width: actW, height: 22), .heroAttack)
+        button(c.weapon == .torch ? "🔥 Podpal obok (G)" : "⛏ Burz / ścinaj obok (G)", NSRect(x: L + actW + 4, y: y + 2, width: actW, height: 22), .heroWork)
+
+        // Postać: puszczenie i przełączanie (tylko tutaj, nie kliknięciem w mapę)
+        header("POSTAĆ")
+        y -= 24
+        let pw = (inner - 8) / 3
+        button(pickMode ? "🎯 Kliknij istotę…" : "🔄 Wybierz inną", NSRect(x: L, y: y + 2, width: pw, height: 21), selected: pickMode, .pickMode)
+        button("⏭ Najbliższa (Tab)", NSRect(x: L + pw + 4, y: y + 2, width: pw, height: 21), .nextHero)
+        button("✋ Puść (Esc)", NSRect(x: L + 2 * (pw + 4), y: y + 2, width: pw, height: 21), .releaseControl)
+        y -= 24
+        let near = world.heroNeighbours(c, 3)
+        for (k, o) in near.enumerated() {
+            let d = Int(world.dist(c, o).rounded())
+            let nm = o.name.isEmpty ? o.race.name : o.name
+            button("\(nm) · \(d) m", NSRect(x: L + CGFloat(k) * (pw + 4), y: y + 2, width: pw, height: 21), .switchTo(o.id))
         }
-        text(hint, L, y + 4, size: 10, color: gray)
+        if near.isEmpty { text("Nikogo w pobliżu.", L, y + 6, size: 11, color: gray) }
+        y -= 30
+        let hint: String
+        if pickMode { hint = "Kliknij na mapie istotę, którą chcesz sterować (Esc – anuluj)." }
+        else {
+            switch c.weapon {
+            case .bow: hint = "Łuk: kliknij istotę w zasięgu 7 pól. Budynków nie zburzy."
+            case .torch: hint = "Pochodnia: klik podpala cel, budynek, drzewo lub trawę."
+            case .hammer: hint = "Młot: najszybciej burzy domy, ratusze i kopie teren."
+            case .axe: hint = "Topór: ścina drzewo jednym uderzeniem."
+            default: hint = "Klik: cios w istotę, burzenie, ścinanie, kopanie (obniża teren)."
+            }
+        }
+        text(hint, L, y + 12, size: 10, color: gray)
+        text("Ruch: WASD / strzałki · przytrzymaj przycisk, by powtarzać", L, y, size: 10, color: gray)
     }
 
     func heroAction(_ a: Action) {
@@ -125,6 +144,13 @@ extension GameView {
         case .heroAttack: world.controlAttack = true
         case .heroWork: world.controlWork = true
         case .renameHero: askHeroName(c)
+        case .pickMode: pickMode.toggle()
+        case .nextHero:
+            pickMode = false
+            if let o = world.heroNeighbours(c, 1).first { world.takeControl(o) } else { NSSound.beep() }
+        case .switchTo(let id):
+            pickMode = false
+            if let o = world.creatures.first(where: { $0.id == id && $0.alive }) { world.takeControl(o) }
         default: break
         }
         needsDisplay = true
