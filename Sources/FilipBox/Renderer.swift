@@ -336,6 +336,7 @@ final class Renderer {
                 default: skin = rgb(240, 200, 160); hair = rgb(92, 60, 32)
                 }
                 var body: UInt32 = c.civ >= 0 && c.civ < w.civs.count ? w.civs[c.civ].color | 0xFF00_0000 : rgb(150, 150, 150)
+                if let t = c.armor.tint { body = mixColor(t | 0xFF00_0000, body, 0.25) }   // zbroja z odrobiną barw królestwa
                 if c.sick > 0 { body = rgb(140, 200, 60) }
                 let legs = mixColor(body, 0x000000, 0.5)
                 for k in -1...1 { darken(cx + k, cy + 1) }
@@ -348,9 +349,30 @@ final class Renderer {
                     }
                 }
                 if c.race == .dwarf { put(cx, cy - 2, hair) }   // broda
-                if c.foe != nil || c === w.controlled {
-                    let sx = flip ? cx - 2 : cx + 2
-                    put(sx, cy - 3, rgb(210, 214, 222)); put(sx, cy - 4, rgb(236, 238, 244))
+                let sx = flip ? cx - 2 : cx + 2, ox = flip ? cx + 2 : cx - 2
+                let wood = rgb(140, 92, 48), steel = rgb(210, 214, 222), shine = rgb(240, 242, 248)
+                switch c.weapon {
+                case .sword:
+                    put(sx, cy - 2, wood); put(sx, cy - 3, steel); put(sx, cy - 4, steel); put(sx, cy - 5, shine)
+                case .axe:
+                    put(sx, cy - 2, wood); put(sx, cy - 3, wood); put(sx, cy - 4, wood)
+                    put(sx + (flip ? -1 : 1), cy - 4, steel); put(sx + (flip ? -1 : 1), cy - 3, steel)
+                case .hammer:
+                    put(sx, cy - 2, wood); put(sx, cy - 3, wood)
+                    put(sx - 1, cy - 4, rgb(96, 96, 104)); put(sx, cy - 4, rgb(120, 120, 128)); put(sx + 1, cy - 4, rgb(96, 96, 104))
+                case .bow:
+                    put(sx, cy - 2, wood); put(sx + (flip ? -1 : 1), cy - 3, wood); put(sx, cy - 4, wood)
+                    put(sx, cy - 3, rgb(230, 230, 220))
+                case .torch:
+                    put(sx, cy - 2, wood); put(sx, cy - 3, wood)
+                    put(sx, cy - 4, (frame / 3) % 2 == 0 ? rgb(255, 200, 60) : rgb(255, 120, 30))
+                case .fists:
+                    if c.foe != nil {
+                        put(sx, cy - 3, steel); put(sx, cy - 4, shine)
+                    }
+                }
+                if c.shield {
+                    put(ox, cy - 2, rgb(150, 100, 50)); put(ox, cy - 3, rgb(200, 160, 60))
                 }
             }
             if c === w.controlled {

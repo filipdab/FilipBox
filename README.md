@@ -51,7 +51,15 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
   nadążyć, wtedy pasek pokazuje realną prędkość.
 
 - **Sterowanie ludzikiem:** wybierz „Steruj ludzikiem” i kliknij istotę.
-  WASD lub strzałki – ruch, kliknięcie na mapie – idź tam, F – atak, Esc – puść.
+  WASD lub strzałki – ruch, kliknięcie na mapie – idź tam, F – atak, G – burz budynek / ścinaj
+  drzewo obok, Q – wypij miksturę, Esc – puść. Na mapie pojawia się panel postaci, w którym
+  zmienisz jej imię i cechy (siła, zręczność, wytrzymałość, nieśmiertelność), dasz broń
+  (miecz, topór, młot, łuk, pochodnia), zbroję, tarczę i mikstury. Łuk strzela na odległość,
+  młot najszybciej burzy domy, topór ścina drzewa, pochodnia podpala. Broń i zbroję widać
+  na pikselowej postaci.
+- **Zapis świata:** „Zapisz świat” (⌘S) i „Wczytaj” (⌘O) na pasku albo w menu „Świat”.
+  Zapis obejmuje cały świat: mapę, istoty z ekwipunkiem, królestwa, osady i kronikę.
+  Domyślny folder: `~/Library/Application Support/FilipBox/Zapisy` (pliki `.filipbox`).
 - **Nazwy królestw:** kliknij królestwo na liście po prawej albo wybierz
   „Zmień nazwę” i kliknij jego terytorium.
 - **Szerokość pędzla:** suwak (1–30) działa na teren, moce i bomby.
@@ -70,9 +78,10 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
 | prawy przycisk + przeciąganie, dwa palce w bok, Shift + przewijanie, strzałki | przesuwanie mapy |
 | 0 | cała mapa (bez przybliżenia) |
 | [ ] lub ⌥ + kółko | szerokość pędzla |
-| WASD / strzałki, F, Esc | sterowanie ludzikiem: ruch, atak, puść |
+| WASD / strzałki, F, G, Q, Esc | sterowanie ludzikiem: ruch, atak, burzenie / ścinanie, mikstura, puść |
 | N | nowy świat |
 | M | dźwięk wł. / wył. |
+| ⌘S / ⌘O | zapisz / wczytaj świat |
 | ⌘Q | wyjście |
 
 ## Pliki
@@ -84,4 +93,6 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
 - `Tools.swift` – lista mocy boga
 - `ToolIcons.swift` – pikselowe ikonki narzędzi
 - `Sound.swift` – efekty dźwiękowe (synteza w kodzie)
+- `Hero.swift`, `HeroPanel.swift` – ekwipunek, cechy i panel sterowanej postaci
+- `Save.swift` – zapis i wczytanie świata
 - `About.swift` – dane autora

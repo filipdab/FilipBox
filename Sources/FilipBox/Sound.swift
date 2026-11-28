@@ -5,6 +5,7 @@ import AVFoundation
 enum Sfx: Int, CaseIterable {
     case click, paint, water, lava, spawn, fire, lightning, meteor, boom, nuke, rumble, plague, bless, smite
     case whistle, civFounded, settlement, war, peace, collapse, ruin, hit
+    case chop, crash, drink, arrow, save
 
     /// Najkrótszy odstęp między dwoma odtworzeniami (s), żeby przy szybkim czasie nie było kakofonii.
     var minInterval: Double {
@@ -14,7 +15,7 @@ enum Sfx: Int, CaseIterable {
         case .spawn: return 0.09
         case .fire: return 0.2
         case .boom: return 0.07
-        case .hit: return 0.08
+        case .hit, .chop, .arrow: return 0.08
         case .whistle: return 0.05
         case .settlement, .ruin: return 0.5
         case .civFounded, .peace: return 0.8
@@ -246,6 +247,24 @@ final class SoundFX {
         case .hit:
             out = mix([(noise(0.05, cutoff: 0.4, decay: 7, attack: 0.0005, seed: 21), 0.6, 0),
                        (sweep(0.08, 220, 110, attack: 0.001, decay: 6), 0.6, 0)])
+        case .chop:
+            out = mix([(noise(0.06, cutoff: 0.25, decay: 8, attack: 0.0005, seed: 22), 0.6, 0),
+                       (sweep(0.12, 180, 140, wave: 3, attack: 0.001, decay: 7), 0.6, 0)])
+        case .crash:
+            out = mix([(noise(0.7, cutoff: 0.05, decay: 4, attack: 0.002, seed: 23), 1.0, 0),
+                       (noise(0.08, cutoff: 0.5, decay: 6, attack: 0.0005, seed: 24), 0.5, 0.12),
+                       (noise(0.08, cutoff: 0.5, decay: 6, attack: 0.0005, seed: 25), 0.4, 0.27),
+                       (sweep(0.5, 110, 50, attack: 0.002, decay: 4), 0.5, 0)])
+        case .drink:
+            out = mix([(sweep(0.09, 300, 700, attack: 0.005, decay: 3), 0.5, 0),
+                       (sweep(0.09, 350, 800, attack: 0.005, decay: 3), 0.5, 0.11),
+                       (sweep(0.4, 1319, 1319, attack: 0.003, decay: 5), 0.3, 0.24),
+                       (sweep(0.4, 1760, 1760, attack: 0.003, decay: 5), 0.3, 0.3)])
+        case .arrow:
+            out = mix([(sweep(0.12, 520, 300, wave: 3, attack: 0.001, decay: 6), 0.5, 0),
+                       (noise(0.18, cutoff: 0.3, decay: 5, attack: 0.02, seed: 26), 0.3, 0.02)])
+        case .save:
+            out = melody([(659, 0, 0.1), (988, 0.08, 0.2)], wave: 3, decay: 4)
         }
         // Krótkie wyciszenie na końcu, żeby nie trzaskało.
         let fade = min(out.count, n(0.01))

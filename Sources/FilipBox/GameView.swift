@@ -42,10 +42,15 @@ final class GameView: NSView {
 
     // Sterowanie ludzikiem: wciśnięte klawisze kierunku.
     var keysDown = Set<String>()
+    /// Obszar panelu postaci na mapie (kliknięcia w nim nie trafiają w mapę).
+    var heroPanelRect = NSRect.zero
 
     enum Action {
         case tool(Tool), pause, speed(Int), customSpeed, brushMinus, brushPlus, newWorld, about, website
         case renameCiv(Int), resetZoom, releaseControl, toggleSound
+        case saveWorld, loadWorld
+        case stat(Int, Int), weapon(Weapon), armor(ArmorKind), toggleShield, toggleImmortal
+        case potionAdd, potionDrink, heroAttack, heroWork, renameHero, healHero
     }
     var buttons: [(NSRect, Action)] = []
 
@@ -101,6 +106,8 @@ final class GameView: NSView {
         world.sounds.removeAll()
         for k in blastFx.indices { blastFx[k].age += 1 }
         blastFx.removeAll { $0.age > ($0.nuke ? 40 : 16) }
+        for k in world.arrows.indices { world.arrows[k].age += 1 }
+        world.arrows.removeAll { $0.age > 6 }
         if mouseIsDown, let t = mouseTile, !tool.oneShot {
             holdFrames += 1
             let every = tool.race != nil ? 5 : ((tool == .raise || tool == .lower) ? 3 : 1)
@@ -261,6 +268,19 @@ final class GameView: NSView {
             NSColor(calibratedRed: 1, green: 0.9, blue: 0.5, alpha: 0.7 * (1 - t)).setStroke()
             ring.stroke()
         }
+        // Strzały z łuku
+        for ar in world.arrows {
+            let k = CGFloat(ar.age) / 6
+            let x = ar.x0 + (ar.x1 - ar.x0) * Double(k), y = ar.y0 + (ar.y1 - ar.y0) * Double(k)
+            let len = 0.9 / max(0.01, ((ar.x1 - ar.x0) * (ar.x1 - ar.x0) + (ar.y1 - ar.y0) * (ar.y1 - ar.y0)).squareRoot())
+            let bx = x - (ar.x1 - ar.x0) * len, by = y - (ar.y1 - ar.y0) * len
+            let path = NSBezierPath()
+            path.move(to: NSPoint(x: mr.minX + CGFloat(bx) * ts, y: mr.maxY - CGFloat(by) * ts))
+            path.line(to: NSPoint(x: mr.minX + CGFloat(x) * ts, y: mr.maxY - CGFloat(y) * ts))
+            path.lineWidth = max(1, ts * 0.18)
+            NSColor(calibratedRed: 0.95, green: 0.9, blue: 0.75, alpha: 0.95).setStroke()
+            path.stroke()
+        }
         NSGraphicsContext.restoreGraphicsState()
 
         let vm = visibleMap
@@ -298,10 +318,9 @@ final class GameView: NSView {
         }
 
         // Panel sterowanego ludzika
+        heroPanelRect = .zero
         if let c = world.controlled, c.alive {
-            let hp = Int(max(0, c.hp).rounded()), maxHp = Int(c.race.maxHp)
-            label("🎮 Sterujesz: \(world.describe(c)) · ❤️ \(hp)/\(maxHp)", at: NSPoint(x: vm.minX + 10, y: topY), size: 13)
-            label("WASD / strzałki – ruch · klik – idź tam · F – atak · Esc – puść", at: NSPoint(x: vm.minX + 10, y: topY - 24), size: 11)
+            drawHeroPanel(c, x: vm.minX + 8, top: topY + 22)
         } else if tool == .control {
             label("Kliknij istotę na mapie, żeby nią sterować", at: NSPoint(x: vm.minX + 10, y: topY), size: 12)
         } else if tool == .rename {
@@ -384,7 +403,10 @@ final class GameView: NSView {
         let civsAlive = world.civs.filter { $0.alive }
         text("Rok \(world.year) · Ludność \(world.population) · Zwierzęta \(world.animals)", left, y, size: 11,
              color: NSColor(calibratedWhite: 0.8, alpha: 1))
-        y -= 28
+        y -= 26
+        button("💾 Zapisz świat (⌘S)", NSRect(x: left, y: y, width: colW, height: 22), .saveWorld)
+        button("📂 Wczytaj (⌘O)", NSRect(x: left + colW + 6, y: y, width: colW, height: 22), .loadWorld)
+        y -= 26
 
         // Sterowanie czasem
         var speedInfo = "Prędkość czasu: \(speed)×"
@@ -530,6 +552,11 @@ final class GameView: NSView {
         case .resetZoom: zoom = 1; clampCam()
         case .releaseControl: releaseControl()
         case .toggleSound: toggleSound()
+        case .saveWorld: saveWorld()
+        case .loadWorld: loadWorld()
+        case .stat, .weapon, .armor, .toggleShield, .toggleImmortal, .potionAdd, .potionDrink,
+             .heroAttack, .heroWork, .renameHero, .healHero:
+            heroAction(a)
         }
         needsDisplay = true
     }
@@ -650,6 +677,7 @@ final class GameView: NSView {
             handle(a)
             return
         }
+        if heroPanelRect.contains(p) { return }
         if let t = tileAt(p) {
             mouseTile = t
             holdFrames = 0
@@ -771,6 +799,8 @@ final class GameView: NSView {
             world.controlAttack = true
             return
         }
+        if world.controlled != nil && (ch == "g" || ch == "G") { world.controlWork = true; return }
+        if world.controlled != nil && (ch == "q" || ch == "Q") { heroAction(.potionDrink); return }
         switch ch {
         case " ": paused.toggle()
         case "[", "-": brush = max(1, brush - 1)

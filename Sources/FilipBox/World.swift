@@ -111,6 +111,16 @@ final class Creature {
     var foe: Creature? = nil
     var alive = true
 
+    // Postać gracza: imię, cechy (1–20, 5 = przeciętne) i ekwipunek. Używane też przez zwykłe istoty.
+    var name = ""
+    var strength = 5, agility = 5, toughness = 5
+    var immortal = false
+    var weapon: Weapon = .fists
+    var armor: ArmorKind = .none
+    var shield = false
+    var potions = 0
+    var wood = 0, stone = 0
+
     init(id: Int, race: Race, x: Double, y: Double, age: Double, lifespan: Double) {
         self.id = id
         self.race = race
@@ -190,6 +200,12 @@ final class World {
     var controlTarget: (Double, Double)? = nil
     /// Gracz nacisnął „atak”.
     var controlAttack = false
+    /// Gracz nacisnął „burz / ścinaj”.
+    var controlWork = false
+    /// Uszkodzenia budynków i drzew zadane przez gracza (indeks kafelka → liczba uderzeń).
+    var tileDamage: [Int: Int] = [:]
+    /// Lecące strzały (efekt wizualny): skąd, dokąd, wiek w klatkach.
+    var arrows: [(x0: Double, y0: Double, x1: Double, y1: Double, age: Int)] = []
 
     var year: Int { tick / TICKS_PER_YEAR }
 
@@ -361,6 +377,7 @@ final class World {
             }
         }
         if c.civ >= 0 && civs[c.civ].starving { c.hp -= 0.03 }
+        if c.immortal { c.hp = max(c.hp, 1); c.age = min(c.age, c.lifespan * 0.5) }
         if c.age > c.lifespan || c.hp <= 0 { c.alive = false; return }
         if c === controlled {
             controlStep(c)
@@ -378,7 +395,7 @@ final class World {
     // MARK: Sterowanie przez gracza
 
     func describe(_ c: Creature) -> String {
-        var s = c.race.name
+        var s = c.name.isEmpty ? c.race.name : "\(c.name) (\(c.race.name))"
         if c.civ >= 0 && c.civ < civs.count { s += " z królestwa \(civs[c.civ].name)" }
         return s
     }
@@ -387,7 +404,7 @@ final class World {
         controlled = c
         controlTarget = nil
         controlDX = 0; controlDY = 0
-        if let c = c { log("🎮 Przejmujesz kontrolę: \(describe(c))") }
+        if let c = c { giveName(c); log("🎮 Przejmujesz kontrolę: \(describe(c))") }
     }
 
     func controlStep(_ c: Creature) {
@@ -404,17 +421,11 @@ final class World {
         }
         if controlAttack {
             controlAttack = false
-            if c.cd == 0, let p = nearest(c.x, c.y, 1.8, { o in
-                o !== c && (c.civ < 0 || o.civ != c.civ)
-            }) {
-                p.hp -= max(c.race.attack, 6) * rng.range(1.2, 1.8)
-                c.cd = 6
-                if p.hp <= 0 {
-                    p.alive = false
-                    if p.race == .sheep && c.civ >= 0 { civs[c.civ].food += 10 }
-                    sfx(.hit); log("🗡 Twój ludzik pokonał: \(describe(p))")
-                }
-            }
+            heroAttack(c)
+        }
+        if controlWork {
+            controlWork = false
+            heroWork(c)
         }
     }
 
@@ -442,7 +453,7 @@ final class World {
         let dx = c.tx - c.x, dy = c.ty - c.y
         let d = (dx * dx + dy * dy).squareRoot()
         if d < 0.05 { return }
-        let s = min(c.race.speed, d)
+        let s = min(c.speed, d)
         let nx = c.x + dx / d * s, ny = c.y + dy / d * s
         guard nx >= 0, ny >= 0, nx < Double(W), ny < Double(H) else {
             c.tx = c.x; c.ty = c.y; c.stuck += 1; return
@@ -482,7 +493,7 @@ final class World {
             if let p = nearest(c.x, c.y, 12, { o in o.race == .sheep || (starving && !o.race.isAnimal) }) {
                 c.tx = p.x; c.ty = p.y
                 if dist(c, p) < 1.0 && c.cd == 0 {
-                    p.hp -= c.race.attack
+                    hit(p, by: c, c.attackPower)
                     c.cd = 8
                     if p.hp <= 0 { p.alive = false; c.hunger = 0 }
                 }
@@ -528,7 +539,7 @@ final class World {
             } else {
                 c.tx = f.x; c.ty = f.y
                 if dist(c, f) < 1.1 && c.cd == 0 {
-                    f.hp -= c.race.attack * rng.range(0.6, 1.4)
+                    hit(f, by: c, c.attackPower * rng.range(0.6, 1.4))
                     c.cd = 10
                     if f.hp <= 0 {
                         f.alive = false
@@ -910,6 +921,7 @@ final class World {
     func hurt(_ cx: Int, _ cy: Int, _ r: Double, _ dmg: Double) {
         forEachNear(Double(cx) + 0.5, Double(cy) + 0.5, r) { c in
             c.hp -= dmg
+            if c.immortal { c.hp = max(c.hp, 1) }
             if c.hp <= 0 { c.alive = false }
         }
     }
@@ -989,7 +1001,7 @@ final class World {
                 fire[i] = 0
                 if owner[i] >= 0 { blessed.insert(Int(owner[i])) }
             }
-            forEachNear(Double(cx), Double(cy), Double(r + 3)) { c in c.hp = c.race.maxHp; c.sick = 0 }
+            forEachNear(Double(cx), Double(cy), Double(r + 3)) { c in c.hp = c.maxHp; c.sick = 0 }
             for b in blessed { civs[b].food += 40 }
             log("✨ Boskie błogosławieństwo")
         case .smite:
