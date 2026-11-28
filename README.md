@@ -46,14 +46,25 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
   dowolną wartość od 1 do 500. Przy bardzo dużych światach komputer może nie
   nadążyć, wtedy pasek pokazuje realną prędkość.
 
+- **Sterowanie ludzikiem:** wybierz „Steruj ludzikiem” i kliknij istotę.
+  WASD lub strzałki – ruch, kliknięcie na mapie – idź tam, F – atak, Esc – puść.
+- **Nazwy królestw:** kliknij królestwo na liście po prawej albo wybierz
+  „Zmień nazwę” i kliknij jego terytorium.
+- **Szerokość pędzla:** suwak (1–30) działa na teren, moce i bomby.
+
 ### Skróty
 
-| Klawisz | Działanie |
+| Klawisz / gest | Działanie |
 |---|---|
 | Spacja | pauza / start |
 | 1 / 2 / 3 / 4 | prędkość 1× / 10× / 100× / 500× |
 | S | wpisz własną prędkość (1–500) |
-| [ ] lub kółko myszy | rozmiar pędzla |
+| kółko myszy | przybliżenie w stronę kursora |
+| szczypanie na gładziku, ⌘ + przewijanie | przybliżenie |
+| prawy przycisk + przeciąganie, dwa palce na gładziku, strzałki | przesuwanie mapy |
+| 0 | cała mapa (bez przybliżenia) |
+| [ ] lub ⌥ + kółko | szerokość pędzla |
+| WASD / strzałki, F, Esc | sterowanie ludzikiem: ruch, atak, puść |
 | N | nowy świat |
 | ⌘Q | wyjście |
 
@@ -66,6 +77,7 @@ Pokazują się w oknie „O grze” i w stopce paska bocznego.
 
 - `World.swift` – świat, generowanie mapy, symulacja istot i cywilizacji, moce
 - `Renderer.swift` – rysowanie pikselowej mapy
+- `Icon.swift` – ikona aplikacji (pikselowa kula ziemska)
 - `GameView.swift` – okno gry, pasek boczny, mysz i klawiatura
 - `Tools.swift` – lista mocy boga
 - `About.swift` – dane autora

@@ -12,6 +12,7 @@ enum Tool: Int, CaseIterable {
     case human, elf, dwarf, orc, sheep, wolf
     case fire, lightning, meteor, volcano, earthquake, plague, bless, smite
     case bomb, napalm, cluster, nuke
+    case control, rename
 
     var label: String {
         switch self {
@@ -41,13 +42,15 @@ enum Tool: Int, CaseIterable {
         case .napalm: return "Napalm"
         case .cluster: return "Bomba kasetowa"
         case .nuke: return "Bomba atomowa"
+        case .control: return "Steruj ludzikiem"
+        case .rename: return "Zmień nazwę"
         }
     }
 
     var group: ToolGroup {
         switch self {
         case .raise, .lower, .water, .sand, .grass, .forest, .mountain, .lava: return .terrain
-        case .human, .elf, .dwarf, .orc, .sheep, .wolf: return .life
+        case .human, .elf, .dwarf, .orc, .sheep, .wolf, .control, .rename: return .life
         case .bomb, .napalm, .cluster, .nuke: return .bombs
         default: return .powers
         }
@@ -58,6 +61,7 @@ enum Tool: Int, CaseIterable {
         switch self {
         case .lightning, .meteor, .volcano, .earthquake, .plague, .bless: return true
         case .bomb, .napalm, .cluster, .nuke: return true
+        case .control, .rename: return true
         default: return false
         }
     }
@@ -74,7 +78,8 @@ enum Tool: Int, CaseIterable {
         case .bomb: return max(2, brush)
         case .napalm: return brush + 4
         case .cluster: return brush + 6
-        case .nuke: return 16
+        case .nuke: return brush + 13
+        case .control, .rename: return 1
         default: return brush
         }
     }
@@ -120,6 +125,8 @@ enum Tool: Int, CaseIterable {
         case .napalm: return 0xFF6A00
         case .cluster: return 0x707850
         case .nuke: return 0xC8F040
+        case .control: return 0xFFD020
+        case .rename: return 0xB0B8FF
         }
     }
 }

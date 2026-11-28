@@ -8,12 +8,99 @@ import CoreGraphics
     rgb(Int((c >> 16) & 255) + n, Int((c >> 8) & 255) + n, Int(c & 255) + n)
 }
 
-/// Rysuje świat do bufora pikseli (każdy kafelek = 4×4 piksele).
+/// Pikselowy szablon zapisany jako tekst: każdy znak to rodzaj piksela, „.” = przezroczysty.
+private struct Sprite {
+    let w: Int, h: Int
+    let data: [UInt8]
+    init(_ rows: [String]) {
+        h = rows.count
+        w = rows.first?.count ?? 0
+        data = rows.flatMap { Array($0.utf8) }
+    }
+    @inline(__always) func at(_ x: Int, _ y: Int) -> UInt8 { data[y * w + x] }
+}
+
+private let DOT = UInt8(ascii: ".")
+private let cL = UInt8(ascii: "L"), cM = UInt8(ascii: "M"), cD = UInt8(ascii: "D"), cT = UInt8(ascii: "T")
+private let cS = UInt8(ascii: "S"), cR = UInt8(ascii: "R"), cr = UInt8(ascii: "r"), cC = UInt8(ascii: "C")
+private let cW = UInt8(ascii: "W"), cw = UInt8(ascii: "w"), cP = UInt8(ascii: "P"), cF = UInt8(ascii: "F")
+private let cH = UInt8(ascii: "H"), cK = UInt8(ascii: "K"), cA = UInt8(ascii: "A"), cB = UInt8(ascii: "B")
+private let cE = UInt8(ascii: "E"), cG = UInt8(ascii: "G")
+
+// Kafelki 6×6
+private let roundTree = Sprite([
+    "..LM..",
+    ".LLMM.",
+    "LLMMMD",
+    ".MMMD.",
+    "..TT..",
+    "..SS..",
+])
+private let pineTree = Sprite([
+    "..LD..",
+    ".LMMD.",
+    "..MD..",
+    ".LMMD.",
+    "LMMMDD",
+    "..TT..",
+])
+private let peak = Sprite([
+    "..LD..",
+    ".LLMD.",
+    ".LMMD.",
+    "LLMMDD",
+    "LMMMDD",
+    "MMMDDD",
+])
+private let hillBump = Sprite([
+    "......",
+    "......",
+    "..LL..",
+    ".LMMD.",
+    "LMMMMD",
+    "......",
+])
+private let house = Sprite([
+    "..RR.C",
+    ".RRRRC",
+    "rrrrrr",
+    ".WwWW.",
+    ".WDWw.",
+    ".WDWW.",
+])
+private let hallA = Sprite([
+    ".PFF..",
+    ".P....",
+    "S.SS.S",
+    "SSSSSS",
+    "SwSSwS",
+    "SSDDSS",
+])
+private let hallB = Sprite([
+    ".PF...",
+    ".PFF..",
+    "S.SS.S",
+    "SSSSSS",
+    "SwSSwS",
+    "SSDDSS",
+])
+
+// Istoty
+private let personA = Sprite([".H.", ".K.", "ABA", ".B.", "L.L"])
+private let personB = Sprite([".H.", ".K.", "ABA", ".B.", ".L."])
+private let sheepA = Sprite([".WW.", "WWWK", ".L.L"])
+private let sheepB = Sprite([".WW.", "WWWK", "L.L."])
+private let wolfA = Sprite(["...E", "TGGE", ".L.L"])
+private let wolfB = Sprite(["...E", "TGGE", "L.L."])
+private let marker = Sprite(["YYY", ".Y."])
+
+/// Rysuje świat do bufora pikseli (każdy kafelek = 6×6 pikseli, styl pixel-art).
 final class Renderer {
-    static let T = 4
+    static let T = 6
     let pw: Int, ph: Int
     private var pixels: [UInt32]
     private let jitter: [UInt8]
+    private let tileHash: [Int]
     private let colorSpace = CGColorSpaceCreateDeviceRGB()
 
     init(width: Int, height: Int) {
@@ -23,89 +110,175 @@ final class Renderer {
         var j = [UInt8](repeating: 0, count: pw * ph)
         for p in 0..<(pw * ph) { j[p] = UInt8(hash2(p % pw, p / pw, 4242) * 255) }
         jitter = j
+        var th = [Int](repeating: 0, count: width * height)
+        for i in 0..<(width * height) { th[i] = Int(hash2(i % width, i / width, 77) * 65535) }
+        tileHash = th
     }
 
-    private func terrainColor(_ t: Terrain, _ j: Int, _ px: Int, _ py: Int, _ tx: Int, _ frame: Int) -> UInt32 {
+    // MARK: Teren
+
+    @inline(__always) private func water(_ deep: Bool, _ j: Int, _ gx: Int, _ gy: Int, _ frame: Int) -> UInt32 {
+        let base = deep ? rgb(26, 56, 124) : rgb(46, 102, 182)
+        let n = ((j & 15) - 8) / 3
+        // Przesuwające się grzbiety fal.
+        let k = (gx + gy * 3 + frame / 3) % (deep ? 47 : 31)
+        if k == 0 || k == 1 { return shade(base, 26) }
+        return shade(base, n)
+    }
+
+    private func terrainPixel(_ t: Terrain, _ j: Int, _ px: Int, _ py: Int, _ gx: Int, _ gy: Int,
+                              _ h: Int, _ frame: Int) -> UInt32 {
         let n = (j & 15) - 8
         switch t {
-        case .deepWater, .water:
-            let base = t == .deepWater ? rgb(26, 58, 128) : rgb(46, 100, 176)
-            let k = (j + frame / 3 + tx * 7) % 97
-            return k < 3 ? shade(base, 40) : shade(base, n / 3)
-        case .sand: return shade(rgb(220, 202, 140), n)
-        case .grass: return shade(rgb(92, 164, 70), n)
+        case .deepWater: return water(true, j, gx, gy, frame)
+        case .water: return water(false, j, gx, gy, frame)
+        case .sand:
+            let c = shade(rgb(222, 204, 142), n / 2)
+            return j > 238 ? shade(c, -30) : c
+        case .grass:
+            if j > 228 { return rgb(68, 134, 52) }
+            if j < 4 { return h % 3 == 0 ? rgb(250, 226, 90) : rgb(240, 240, 248) }
+            return shade(rgb(90, 162, 68), n / 2)
         case .forest:
-            if j > 200 { return rgb(26, 82, 36) }
-            if j > 140 { return shade(rgb(36, 106, 44), n / 2) }
-            return shade(rgb(74, 138, 58), n)
+            let ground = shade(rgb(70, 136, 56), n / 2)
+            let pine = h % 3 == 0
+            let ch = (pine ? pineTree : roundTree).at(px, py)
+            switch ch {
+            case cL: return pine ? rgb(62, 132, 72) : rgb(80, 158, 62)
+            case cM: return pine ? rgb(36, 98, 54) : rgb(48, 120, 46)
+            case cD: return pine ? rgb(22, 70, 40) : rgb(30, 88, 36)
+            case cT: return rgb(98, 64, 34)
+            case cS: return shade(ground, -24)
+            default: return ground
+            }
         case .hills:
-            return px + py < 2 ? shade(rgb(150, 156, 100), n) : shade(rgb(124, 134, 84), n)
-        case .mountain:
-            return px + py < 3 ? shade(rgb(152, 148, 142), n / 2) : shade(rgb(106, 102, 98), n / 2)
-        case .snow:
-            return px + py >= 5 ? rgb(205, 214, 228) : shade(rgb(236, 240, 246), n / 2)
+            if h % 2 == 0 {
+                switch hillBump.at(px, py) {
+                case cL: return rgb(156, 166, 104)
+                case cM: return rgb(134, 148, 90)
+                case cD: return rgb(104, 116, 70)
+                default: break
+                }
+            }
+            return shade(rgb(128, 142, 86), n / 2)
+        case .mountain, .snow:
+            let snow = t == .snow
+            switch peak.at(px, py) {
+            case cL: return snow ? rgb(252, 252, 255) : (py == 0 ? rgb(236, 238, 244) : rgb(170, 166, 160))
+            case cM: return snow ? rgb(226, 232, 242) : rgb(126, 122, 118)
+            case cD: return snow ? rgb(182, 194, 216) : rgb(86, 82, 80)
+            default: return snow ? shade(rgb(212, 220, 234), n / 3) : shade(rgb(98, 94, 92), n / 3)
+            }
         case .lava:
-            let k = (j + frame * 2) % 40
-            return k < 6 ? rgb(255, 205, 70) : (k < 22 ? rgb(240, 110, 24) : rgb(196, 56, 20))
-        case .ash: return shade(rgb(72, 68, 62), n)
+            if j > 214 && (frame / 10 + h) % 3 != 0 { return rgb(110, 36, 22) }
+            let k = (j + frame * 2 + px * 3) % 40
+            return k < 6 ? rgb(255, 212, 80) : (k < 22 ? rgb(244, 116, 26) : rgb(198, 56, 20))
+        case .ash:
+            if j > 248 && (frame / 4 + h) % 5 == 0 { return rgb(226, 96, 32) }
+            return shade(rgb(70, 66, 62), n)
         }
     }
 
-    private func buildingPixel(_ b: Building, _ px: Int, _ py: Int, _ civColor: UInt32) -> UInt32? {
-        let roof = civColor == 0 ? rgb(150, 60, 50) : mixColor(civColor, 0x000000, 0.25)
+    private func buildingPixel(_ b: Building, _ px: Int, _ py: Int, _ civColor: UInt32, _ frame: Int) -> UInt32? {
+        let owned = civColor != 0
         switch b {
         case .none: return nil
         case .house:
-            switch py {
-            case 0: return (px == 1 || px == 2) ? roof : nil
-            case 1: return roof
-            default: return px == 1 ? rgb(90, 58, 30) : rgb(204, 172, 122)
+            switch house.at(px, py) {
+            case cR: return owned ? mixColor(civColor, 0xFFFFFF, 0.12) : rgb(168, 70, 56)
+            case cr: return owned ? mixColor(civColor, 0x000000, 0.35) : rgb(120, 46, 38)
+            case cC: return rgb(92, 82, 82)
+            case cW: return px == 1 ? rgb(232, 204, 152) : rgb(212, 180, 130)
+            case cw: return rgb(250, 214, 110)
+            case cD: return rgb(98, 62, 30)
+            default: return nil
             }
         case .hall:
-            switch py {
-            case 0: return px == 0 ? rgb(60, 40, 20) : (px == 1 ? mixColor(civColor, 0xFFFFFF, 0.2) : nil)
-            case 1: return rgb(110, 84, 60)
-            default: return (px == 1 || px == 2) && py == 3 ? rgb(70, 46, 24) : rgb(178, 176, 170)
+            switch ((frame / 8) % 2 == 0 ? hallA : hallB).at(px, py) {
+            case cP: return rgb(70, 50, 30)
+            case cF: return owned ? civColor | 0xFF00_0000 : rgb(220, 220, 220)
+            case cS: return py <= 2 ? rgb(196, 194, 188) : (px >= 4 ? rgb(146, 144, 138) : rgb(176, 174, 168))
+            case cw: return rgb(48, 48, 60)
+            case cD: return rgb(82, 52, 28)
+            default: return nil
             }
         }
     }
+
+    // MARK: Klatka
 
     func render(_ w: World, frame: Int) -> CGImage? {
         let T = Renderer.T
         var px = [UInt32]()
         swap(&px, &pixels)
         defer { swap(&px, &pixels) }
+        let W = w.W, H = w.H
 
-        for ty in 0..<w.H {
-            for tx in 0..<w.W {
-                let i = ty * w.W + tx
+        for ty in 0..<H {
+            for tx in 0..<W {
+                let i = ty * W + tx
                 let t = w.terrain[i]
+                let lvl = t.level
+                let isWater = t.isWater
+                let h = tileHash[i]
+                // Sąsiedzi – do cieniowania rzeźby i piany przy brzegu.
+                let up = ty > 0 ? w.terrain[i - W] : t
+                let down = ty < H - 1 ? w.terrain[i + W] : t
+                let left = tx > 0 ? w.terrain[i - 1] : t
+                let right = tx < W - 1 ? w.terrain[i + 1] : t
+                let nearLand = !up.isWater || !down.isWater || !left.isWater || !right.isWater
                 let o = w.owner[i]
                 var oc: UInt32 = 0
                 var bl = false, br = false, bu = false, bd = false
                 if o >= 0 {
                     oc = w.civs[Int(o)].color
                     bl = tx == 0 || w.owner[i - 1] != o
-                    br = tx == w.W - 1 || w.owner[i + 1] != o
-                    bu = ty == 0 || w.owner[i - w.W] != o
-                    bd = ty == w.H - 1 || w.owner[i + w.W] != o
+                    br = tx == W - 1 || w.owner[i + 1] != o
+                    bu = ty == 0 || w.owner[i - W] != o
+                    bd = ty == H - 1 || w.owner[i + W] != o
                 }
                 let b = w.building[i]
                 let f = Int(w.fire[i])
                 for py in 0..<T {
-                    let row = (ty * T + py) * pw + tx * T
+                    let gy = ty * T + py
+                    let row = gy * pw + tx * T
                     for pxx in 0..<T {
                         let p = row + pxx
+                        let gx = tx * T + pxx
                         let j = Int(jitter[p])
-                        var c = terrainColor(t, j, pxx, py, tx, frame)
+                        var c = terrainPixel(t, j, pxx, py, gx, gy, h, frame)
+                        if isWater {
+                            if nearLand {
+                                let shore = (py == 0 && !up.isWater) || (py == T - 1 && !down.isWater)
+                                    || (pxx == 0 && !left.isWater) || (pxx == T - 1 && !right.isWater)
+                                if shore {
+                                    c = (frame / 6 + gx + gy) % 4 == 0 ? rgb(120, 170, 220) : rgb(186, 216, 240)
+                                } else if t == .water {
+                                    c = mixColor(c, 0x7AB8E6, 0.25)
+                                }
+                            }
+                        } else {
+                            // Proste cieniowanie rzeźby terenu (światło z lewej góry).
+                            if py == T - 1 && down.level < lvl { c = shade(c, down.isWater ? -44 : -30) }
+                            else if py == 0 && up.level < lvl { c = shade(c, 16) }
+                            if pxx == T - 1 && right.level < lvl { c = shade(c, -16) }
+                            else if pxx == 0 && left.level < lvl { c = shade(c, 10) }
+                        }
                         if o >= 0 {
                             let edge = (pxx == 0 && bl) || (pxx == T - 1 && br) || (py == 0 && bu) || (py == T - 1 && bd)
-                            c = mixColor(c, oc, edge ? 0.7 : 0.14)
+                            c = mixColor(c, oc, edge ? ((gx + gy) % 2 == 0 ? 0.8 : 0.55) : 0.12)
                         }
-                        if b != .none, let bc = buildingPixel(b, pxx, py, oc) { c = bc }
+                        if b != .none, let bc = buildingPixel(b, pxx, py, oc, frame) { c = bc }
                         if f > 0 {
-                            let k = (j + frame * 5) % 7
-                            if k < 2 { c = rgb(255, 224, 90) } else if k < 4 { c = rgb(244, 120, 30) } else if k == 4 { c = rgb(200, 40, 20) }
+                            let k = (j + frame * 5 + pxx * 3) % 9
+                            if py >= 2 {
+                                if k < 3 { c = rgb(255, 226, 92) } else if k < 6 { c = rgb(246, 124, 32) }
+                                else if k < 7 { c = rgb(204, 42, 20) } else { c = shade(c, -40) }
+                            } else if k < 2 {
+                                c = rgb(246, 124, 32)
+                            } else {
+                                c = shade(c, -20)
+                            }
                         }
                         px[p] = c
                     }
@@ -113,44 +286,84 @@ final class Renderer {
             }
         }
 
+        let pw = self.pw, ph = self.ph
         func put(_ x: Int, _ y: Int, _ c: UInt32) {
             if x >= 0 && y >= 0 && x < pw && y < ph { px[y * pw + x] = c }
         }
+        func darken(_ x: Int, _ y: Int) {
+            if x >= 0 && y >= 0 && x < pw && y < ph { px[y * pw + x] = shade(px[y * pw + x], -38) }
+        }
+        func draw(_ s: Sprite, _ x0: Int, _ y0: Int, flip: Bool, _ colors: (UInt8) -> UInt32) {
+            for yy in 0..<s.h {
+                for xx in 0..<s.w {
+                    let ch = s.at(flip ? s.w - 1 - xx : xx, yy)
+                    if ch != DOT { put(x0 + xx, y0 + yy, colors(ch)) }
+                }
+            }
+        }
 
         for c in w.creatures where c.alive {
-            let x0 = Int(c.x * Double(T)) - 1
-            let y0 = Int(c.y * Double(T)) - 2
+            let cx = Int(c.x * Double(T)), cy = Int(c.y * Double(T))
+            let step = !c.arrived && ((frame / 4 + c.id) % 2 == 1)
+            let flip = c.tx < c.x - 0.05
             switch c.race {
             case .sheep:
-                put(x0, y0 + 1, rgb(244, 244, 244)); put(x0 + 1, y0 + 1, rgb(244, 244, 244))
-                put(x0, y0 + 2, rgb(224, 224, 224)); put(x0 + 1, y0 + 2, rgb(224, 224, 224))
-                put(x0 + 2, y0 + 1, rgb(50, 50, 50))
-            case .wolf:
-                put(x0, y0 + 1, rgb(112, 112, 122)); put(x0 + 1, y0 + 1, rgb(112, 112, 122))
-                put(x0, y0 + 2, rgb(90, 90, 100)); put(x0 + 1, y0 + 2, rgb(90, 90, 100))
-                put(x0 + 2, y0 + 1, rgb(70, 70, 80))
-            default:
-                let skin: UInt32
-                switch c.race {
-                case .elf: skin = rgb(250, 232, 190)
-                case .dwarf: skin = rgb(160, 96, 50)   // broda
-                case .orc: skin = rgb(100, 168, 74)
-                default: skin = rgb(240, 200, 160)
+                for k in -2...1 { darken(cx + k, cy + 1) }
+                draw(step ? sheepB : sheepA, cx - 2, cy - 2, flip: flip) { ch in
+                    switch ch {
+                    case cK: return rgb(50, 50, 50)
+                    case cL: return rgb(64, 60, 58)
+                    default: return c.sick > 0 ? rgb(200, 230, 150) : rgb(244, 244, 238)
+                    }
                 }
-                var body: UInt32 = c.civ >= 0 ? w.civs[c.civ].color | 0xFF00_0000 : rgb(150, 150, 150)
+            case .wolf:
+                for k in -2...1 { darken(cx + k, cy + 1) }
+                draw(step ? wolfB : wolfA, cx - 2, cy - 2, flip: flip) { ch in
+                    switch ch {
+                    case cE: return rgb(76, 76, 88)
+                    case cT: return rgb(150, 150, 160)
+                    case cL: return rgb(64, 64, 72)
+                    case cG: return rgb(112, 112, 124)
+                    default: return rgb(112, 112, 124)
+                    }
+                }
+            default:
+                let skin: UInt32, hair: UInt32
+                switch c.race {
+                case .elf: skin = rgb(250, 232, 196); hair = rgb(244, 222, 120)
+                case .dwarf: skin = rgb(232, 180, 140); hair = rgb(150, 86, 40)
+                case .orc: skin = rgb(104, 170, 76); hair = rgb(52, 90, 40)
+                default: skin = rgb(240, 200, 160); hair = rgb(92, 60, 32)
+                }
+                var body: UInt32 = c.civ >= 0 && c.civ < w.civs.count ? w.civs[c.civ].color | 0xFF00_0000 : rgb(150, 150, 150)
                 if c.sick > 0 { body = rgb(140, 200, 60) }
-                let legs = mixColor(body, 0x000000, 0.45)
-                put(x0, y0, skin); put(x0 + 1, y0, skin)
-                put(x0, y0 + 1, body); put(x0 + 1, y0 + 1, body)
-                put(x0, y0 + 2, legs); put(x0 + 1, y0 + 2, legs)
+                let legs = mixColor(body, 0x000000, 0.5)
+                for k in -1...1 { darken(cx + k, cy + 1) }
+                draw(step ? personB : personA, cx - 1, cy - 4, flip: false) { ch in
+                    switch ch {
+                    case cH: return hair
+                    case cK, cA: return skin
+                    case cB: return body
+                    default: return legs
+                    }
+                }
+                if c.race == .dwarf { put(cx, cy - 2, hair) }   // broda
+                if c.foe != nil || c === w.controlled {
+                    let sx = flip ? cx - 2 : cx + 2
+                    put(sx, cy - 3, rgb(210, 214, 222)); put(sx, cy - 4, rgb(236, 238, 244))
+                }
+            }
+            if c === w.controlled {
+                let bob = (frame / 6) % 2
+                draw(marker, cx - 1, cy - 8 - bob, flip: false) { _ in rgb(255, 222, 40) }
             }
         }
 
         let info = CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        let imgW = self.pw, imgH = self.ph, cs = colorSpace
+        let cs = colorSpace
         return px.withUnsafeMutableBytes { buf -> CGImage? in
-            guard let ctx = CGContext(data: buf.baseAddress, width: imgW, height: imgH, bitsPerComponent: 8,
-                                      bytesPerRow: imgW * 4, space: cs, bitmapInfo: info) else { return nil }
+            guard let ctx = CGContext(data: buf.baseAddress, width: pw, height: ph, bitsPerComponent: 8,
+                                      bytesPerRow: pw * 4, space: cs, bitmapInfo: info) else { return nil }
             return ctx.makeImage()
         }
     }

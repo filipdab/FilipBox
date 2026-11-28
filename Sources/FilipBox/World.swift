@@ -126,7 +126,7 @@ final class Creature {
 final class Civ {
     let id: Int
     let race: Race
-    let name: String
+    var name: String
     let color: UInt32
     var food: Double = 25
     var houses = 0
@@ -175,6 +175,15 @@ final class World {
     var grid: [[Creature]]
     /// Wybuchy do narysowania (efekt wizualny): środek, promień, czy atomowy.
     var blasts: [(x: Double, y: Double, r: Double, nuke: Bool)] = []
+
+    /// Istota, którą steruje gracz (nil = brak).
+    var controlled: Creature? = nil
+    /// Kierunek ruchu z klawiatury (-1…1).
+    var controlDX = 0.0, controlDY = 0.0
+    /// Cel marszu wskazany myszką.
+    var controlTarget: (Double, Double)? = nil
+    /// Gracz nacisnął „atak”.
+    var controlAttack = false
 
     var year: Int { tick / TICKS_PER_YEAR }
 
@@ -347,12 +356,67 @@ final class World {
         }
         if c.civ >= 0 && civs[c.civ].starving { c.hp -= 0.03 }
         if c.age > c.lifespan || c.hp <= 0 { c.alive = false; return }
+        if c === controlled {
+            controlStep(c)
+            move(c)
+            return
+        }
         switch c.race {
         case .sheep: sheep(c)
         case .wolf: wolf(c)
         default: person(c)
         }
         move(c)
+    }
+
+    // MARK: Sterowanie przez gracza
+
+    func describe(_ c: Creature) -> String {
+        var s = c.race.name
+        if c.civ >= 0 && c.civ < civs.count { s += " z królestwa \(civs[c.civ].name)" }
+        return s
+    }
+
+    func takeControl(_ c: Creature?) {
+        controlled = c
+        controlTarget = nil
+        controlDX = 0; controlDY = 0
+        if let c = c { log("🎮 Przejmujesz kontrolę: \(describe(c))") }
+    }
+
+    func controlStep(_ c: Creature) {
+        c.hunger = 0
+        if controlDX != 0 || controlDY != 0 {
+            controlTarget = nil
+            c.tx = clampX(c.x + controlDX)
+            c.ty = clampY(c.y + controlDY)
+        } else if let t = controlTarget {
+            c.tx = t.0; c.ty = t.1
+            if c.arrived || c.stuck > 6 { controlTarget = nil }
+        } else {
+            c.tx = c.x; c.ty = c.y
+        }
+        if controlAttack {
+            controlAttack = false
+            if c.cd == 0, let p = nearest(c.x, c.y, 1.8, { o in
+                o !== c && (c.civ < 0 || o.civ != c.civ)
+            }) {
+                p.hp -= max(c.race.attack, 6) * rng.range(1.2, 1.8)
+                c.cd = 6
+                if p.hp <= 0 {
+                    p.alive = false
+                    if p.race == .sheep && c.civ >= 0 { civs[c.civ].food += 10 }
+                    log("🗡 Twój ludzik pokonał: \(describe(p))")
+                }
+            }
+        }
+    }
+
+    func renameCiv(_ id: Int, to newName: String) {
+        guard id >= 0 && id < civs.count else { return }
+        let old = civs[id].name
+        civs[id].name = newName
+        log("👑 Królestwo \(old) nosi teraz nazwę \(newName)")
     }
 
     func escape(_ c: Creature) {
@@ -924,6 +988,8 @@ final class World {
             log("✨ Boskie błogosławieństwo")
         case .smite:
             hurt(cx, cy, Double(r) + 0.5, 9999)
+        case .control, .rename:
+            break   // obsługiwane w GameView
         case .bomb:
             explode(cx, cy, tool.radius(brush: r))
         case .napalm:
@@ -937,14 +1003,14 @@ final class World {
             let R = Double(tool.radius(brush: r))
             for _ in 0..<9 {
                 let a = rng.range(0, 2 * Double.pi), d = R * rng.d().squareRoot()
-                explode(cx + Int(cos(a) * d), cy + Int(sin(a) * d), 2)
+                explode(cx + Int(cos(a) * d), cy + Int(sin(a) * d), max(2, r / 3))
             }
         case .nuke:
             let R = tool.radius(brush: r)
             circle(cx, cy, R) { i, d in
-                if d < 5 {
+                if d < Double(R) * 0.3 {
                     setTerrain(i, terrain[i] == .deepWater ? .deepWater : .water)
-                } else if d < 11 {
+                } else if d < Double(R) * 0.7 {
                     destroyBuilding(i)
                     if !terrain[i].isWater {
                         if terrain[i].level <= 4 { terrain[i] = .ash }
@@ -958,7 +1024,7 @@ final class World {
                     }
                 }
             }
-            hurt(cx, cy, 13, 9999)
+            hurt(cx, cy, Double(R) * 0.8, 9999)
             hurt(cx, cy, Double(R), 70)
             blasts.append((Double(cx) + 0.5, Double(cy) + 0.5, Double(R), true))
             log("☢️ Zrzucono bombę atomową!")

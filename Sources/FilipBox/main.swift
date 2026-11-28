@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appMenu.addItem(withTitle: "Zakończ \(About.gameName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         NSApp.mainMenu = mainMenu
+        if let icon = AppIcon.nsImage { NSApp.applicationIconImage = icon }
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 880),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -34,6 +35,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
+// Tryb pomocniczy dla build_app.sh: zapisz ikonę i zakończ.
+if let k = CommandLine.arguments.firstIndex(of: "--export-iconset"), k + 1 < CommandLine.arguments.count {
+    exit(AppIcon.exportIconset(to: CommandLine.arguments[k + 1]) ? 0 : 1)
 }
 
 let app = NSApplication.shared
