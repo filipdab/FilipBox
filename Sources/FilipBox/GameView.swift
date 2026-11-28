@@ -640,17 +640,20 @@ final class GameView: NSView {
             else if e.scrollingDeltaY < -0.5 { brush = max(1, brush - 1) }
             return
         }
+        let dx = e.scrollingDeltaX, dy = e.scrollingDeltaY
+        if e.modifierFlags.contains(.shift) || abs(dx) > abs(dy) {
+            // Shift + przewijanie albo przewijanie w bok przesuwa mapę.
+            let px = e.modifierFlags.contains(.shift) && dx == 0 ? dy : dx
+            pan(dx: e.hasPreciseScrollingDeltas ? px : px * 10, dy: 0)
+            return
+        }
+        guard dy != 0 else { return }
         if e.hasPreciseScrollingDeltas {
-            // Gładzik: dwa palce przesuwają mapę (⌘ + przewijanie = przybliżenie).
-            if e.modifierFlags.contains(.command) {
-                zoom(by: exp(e.scrollingDeltaY * 0.01), at: p)
-            } else {
-                pan(dx: e.scrollingDeltaX, dy: -e.scrollingDeltaY)
-            }
+            // Gładzik / Magic Mouse: płynne przybliżanie w stronę kursora.
+            zoom(by: exp(dy * 0.012), at: p)
         } else {
-            // Kółko myszy: przybliżanie w stronę kursora.
-            let d = e.scrollingDeltaY != 0 ? e.scrollingDeltaY : e.deltaY
-            if d != 0 { zoom(by: d > 0 ? 1.2 : 1 / 1.2, at: p) }
+            // Kółko myszy: skok o 20% na „ząbek”.
+            zoom(by: dy > 0 ? 1.2 : 1 / 1.2, at: p)
         }
     }
 

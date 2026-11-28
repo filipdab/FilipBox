@@ -59,9 +59,9 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
 | Spacja | pauza / start |
 | 1 / 2 / 3 / 4 | prędkość 1× / 10× / 100× / 500× |
 | S | wpisz własną prędkość (1–500) |
-| kółko myszy | przybliżenie w stronę kursora |
-| szczypanie na gładziku, ⌘ + przewijanie | przybliżenie |
-| prawy przycisk + przeciąganie, dwa palce na gładziku, strzałki | przesuwanie mapy |
+| kółko myszy / dwa palce góra–dół na gładziku | przybliżenie w stronę kursora |
+| szczypanie na gładziku | przybliżenie |
+| prawy przycisk + przeciąganie, dwa palce w bok, Shift + przewijanie, strzałki | przesuwanie mapy |
 | 0 | cała mapa (bez przybliżenia) |
 | [ ] lub ⌥ + kółko | szerokość pędzla |
 | WASD / strzałki, F, Esc | sterowanie ludzikiem: ruch, atak, puść |
