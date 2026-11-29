@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 
 @inline(__always) func rgb(_ r: Int, _ g: Int, _ b: Int) -> UInt32 {
     0xFF00_0000 | (UInt32(max(0, min(255, r))) << 16) | (UInt32(max(0, min(255, g))) << 8) | UInt32(max(0, min(255, b)))
@@ -101,7 +101,6 @@ final class Renderer {
     private var pixels: [UInt32]
     private let jitter: [UInt8]
     private let tileHash: [Int]
-    private let colorSpace = CGColorSpaceCreateDeviceRGB()
 
     init(width: Int, height: Int) {
         pw = width * Renderer.T
@@ -207,12 +206,19 @@ final class Renderer {
 
     // MARK: Klatka
 
-    func render(_ w: World, frame: Int) -> CGImage? {
+    /// Rysuje klatkę i zwraca piksele (ARGB, pw × ph).
+    @discardableResult
+    func render(_ w: World, frame: Int) -> [UInt32] {
         let T = Renderer.T
         var px = [UInt32]()
         swap(&px, &pixels)
         defer { swap(&px, &pixels) }
         let W = w.W, H = w.H
+        // Pary królestw w stanie wojny (szybkie sprawdzanie granic frontu).
+        let nc = w.civs.count
+        var warPair = [Bool](repeating: false, count: nc * nc)
+        for war in w.wars where war.a < nc && war.d < nc { warPair[war.a * nc + war.d] = true; warPair[war.d * nc + war.a] = true }
+        @inline(__always) func front(_ a: Int16, _ b: Int16) -> Bool { a >= 0 && b >= 0 && a != b && warPair[Int(a) * nc + Int(b)] }
 
         for ty in 0..<H {
             for tx in 0..<W {
@@ -230,12 +236,17 @@ final class Renderer {
                 let o = w.owner[i]
                 var oc: UInt32 = 0
                 var bl = false, br = false, bu = false, bd = false
+                var fl = false, fr = false, fu = false, fd = false
                 if o >= 0 {
                     oc = w.civs[Int(o)].color
                     bl = tx == 0 || w.owner[i - 1] != o
                     br = tx == W - 1 || w.owner[i + 1] != o
                     bu = ty == 0 || w.owner[i - W] != o
                     bd = ty == H - 1 || w.owner[i + W] != o
+                    if !w.wars.isEmpty {
+                        fl = tx > 0 && front(o, w.owner[i - 1]); fr = tx < W - 1 && front(o, w.owner[i + 1])
+                        fu = ty > 0 && front(o, w.owner[i - W]); fd = ty < H - 1 && front(o, w.owner[i + W])
+                    }
                 }
                 let b = w.building[i]
                 let f = Int(w.fire[i])
@@ -267,6 +278,10 @@ final class Renderer {
                         if o >= 0 {
                             let edge = (pxx == 0 && bl) || (pxx == T - 1 && br) || (py == 0 && bu) || (py == T - 1 && bd)
                             c = mixColor(c, oc, edge ? ((gx + gy) % 2 == 0 ? 0.8 : 0.55) : 0.12)
+                            // Linia frontu: migająca czerwona przerywana granica z wrogiem.
+                            if (pxx == 0 && fl) || (pxx == T - 1 && fr) || (py == 0 && fu) || (py == T - 1 && fd) {
+                                c = (gx + gy + frame / 3) % 4 < 2 ? rgb(255, 40, 40) : rgb(120, 0, 0)
+                            }
                         }
                         if b != .none, let bc = buildingPixel(b, pxx, py, oc, frame) { c = bc }
                         if f > 0 {
@@ -349,6 +364,16 @@ final class Renderer {
                     }
                 }
                 if c.race == .dwarf { put(cx, cy - 2, hair) }   // broda
+                if c.raiding {                                    // chorągiew królestwa nad najeźdźcą
+                    let pole = rgb(90, 60, 30)
+                    put(cx - 1, cy - 5, pole); put(cx - 1, cy - 6, pole); put(cx - 1, cy - 7, pole)
+                    put(cx, cy - 7, body); put(cx + 1, cy - 7, body); put(cx, cy - 6, body)
+                }
+                if let f = c.foe, f.civ >= 0, c.civ >= 0, front(Int16(c.civ), Int16(f.civ)), (frame / 4 + c.id) % 3 != 0 {
+                    let red = rgb(255, 60, 50)                    // skrzyżowane miecze nad walczącym
+                    put(cx + 1, cy - 8, red); put(cx + 3, cy - 8, red); put(cx + 2, cy - 7, red)
+                    put(cx + 1, cy - 6, red); put(cx + 3, cy - 6, red)
+                }
                 let sx = flip ? cx - 2 : cx + 2, ox = flip ? cx + 2 : cx - 2
                 let wood = rgb(140, 92, 48), steel = rgb(210, 214, 222), shine = rgb(240, 242, 248)
                 switch c.weapon {
@@ -381,12 +406,38 @@ final class Renderer {
             }
         }
 
-        let info = CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        let cs = colorSpace
-        return px.withUnsafeMutableBytes { buf -> CGImage? in
-            guard let ctx = CGContext(data: buf.baseAddress, width: pw, height: ph, bitsPerComponent: 8,
-                                      bytesPerRow: pw * 4, space: cs, bitmapInfo: info) else { return nil }
-            return ctx.makeImage()
+        // Strzałki wojen: od osady napastnika do najbliższej osady obrońcy, w kolorze napastnika.
+        for war in w.wars {
+            guard let (from, to) = w.frontTarget(war), war.a < nc else { continue }
+            let col = w.civs[war.a].color | 0xFF00_0000
+            let x0 = from.x * T + T / 2, y0 = from.y * T + T / 2, x1 = to.x * T + T / 2, y1 = to.y * T + T / 2
+            let dx = x1 - x0, dy = y1 - y0
+            let len = max(1, Int((Double(dx * dx + dy * dy)).squareRoot()))
+            for s in stride(from: T, through: max(T, len - T), by: 1) {
+                let x = x0 + dx * s / len, y = y0 + dy * s / len
+                let on = (s - frame) % 8 < 5                       // kreski płyną w stronę obrońcy
+                if on {
+                    put(x, y, col); put(x + 1, y, col); put(x, y + 1, rgb(20, 16, 24)); put(x + 1, y + 1, rgb(20, 16, 24))
+                }
+            }
+            // grot strzałki
+            let ux = Double(dx) / Double(len), uy = Double(dy) / Double(len)
+            let tx = Double(x1) - ux * Double(T), ty = Double(y1) - uy * Double(T)
+            for k in 0..<6 {
+                let b = Double(k)
+                for side in [-1.0, 1.0] {
+                    let px2 = Int(tx - ux * b + -uy * side * b * 0.7), py2 = Int(ty - uy * b + ux * side * b * 0.7)
+                    put(px2, py2, col); put(px2, py2 + 1, rgb(20, 16, 24))
+                }
+            }
+            // skrzyżowane miecze na środku
+            let mx = (x0 + x1) / 2, my = (y0 + y1) / 2
+            for k in -3...3 {
+                put(mx + k, my + k, rgb(240, 240, 244)); put(mx + k, my - k, rgb(240, 240, 244))
+                put(mx + k + 1, my + k, rgb(30, 30, 36)); put(mx + k + 1, my - k, rgb(30, 30, 36))
+            }
+            put(mx - 3, my - 3, col); put(mx + 3, my - 3, col)
         }
+        return px
     }
 }

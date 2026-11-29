@@ -46,8 +46,10 @@ let heroNames: [Race: [String]] = [
 extension World {
     /// Cios jednej istoty w drugą: pancerz zmniejsza obrażenia, a zaatakowany człowiek się broni.
     func hit(_ target: Creature, by attacker: Creature?, _ amount: Double) {
+        let wasAlive = target.hp > 0
         target.hp -= amount * (1 - target.defense)
         if target.immortal { target.hp = max(target.hp, 1) }
+        if wasAlive && target.hp <= 0 { countLoss(victim: target, killer: attacker) }
         if let a = attacker, target !== controlled, !target.race.isAnimal, target.foe == nil { target.foe = a }
     }
 

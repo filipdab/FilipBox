@@ -39,6 +39,11 @@ final class GameView: NSView {
     var volumeRect = NSRect.zero
     var draggingVolume = false
     let sound = SoundFX.shared
+    let speaker = MacSpeaker()
+    lazy var narrator = Narrator(speaker: speaker)
+    /// Panel ustawień narratora (na mapie, po prawej).
+    var showNarratorPanel = false
+    var narratorPanelRect = NSRect.zero
 
     // Sterowanie ludzikiem: wciśnięte klawisze kierunku.
     var keysDown = Set<String>()
@@ -58,6 +63,7 @@ final class GameView: NSView {
         case stat(Int, Int), weapon(Weapon), armor(ArmorKind), toggleShield, toggleImmortal
         case potionAdd, potionDrink, heroAttack, heroWork, renameHero, healHero
         case pickMode, nextHero, switchTo(Int)
+        case narratorToggle, narratorPanel, narrKind(Narr), narrRate(Double), narrVolume(Double), narrTest, focusWar(Int)
     }
     var buttons: [(NSRect, Action)] = []
 
@@ -111,6 +117,9 @@ final class GameView: NSView {
         world.blasts.removeAll()
         for s in world.sounds { sound.play(s) }
         world.sounds.removeAll()
+        narrator.push(world.narration, speed: paused ? 1 : speed)
+        world.narration.removeAll()
+        narrator.tick()
         for k in blastFx.indices { blastFx[k].age += 1 }
         blastFx.removeAll { $0.age > ($0.nuke ? 40 : 16) }
         for k in world.arrows.indices { world.arrows[k].age += 1 }
@@ -126,7 +135,7 @@ final class GameView: NSView {
                 sound.play(tool.sound)
             }
         }
-        image = renderer.render(world, frame: frameCount)
+        image = renderer.cgImage(renderer.render(world, frame: frameCount))
         needsDisplay = true
     }
 
@@ -356,6 +365,8 @@ final class GameView: NSView {
             let w = (h.0 as NSString).size(withAttributes: attrs).width + 12
             label(h.0, at: NSPoint(x: vm.midX - w / 2, y: vm.minY + 34), size: 13)
         }
+        narratorPanelRect = .zero
+        if showNarratorPanel { drawNarratorPanel(right: vm.maxX - 8, top: vm.maxY - 8) }
         if pickMode, world.controlled != nil {
             label("🎯 Kliknij istotę, którą chcesz sterować · Esc – anuluj", at: NSPoint(x: vm.midX - 170, y: vm.maxY - 34), size: 13)
         }
@@ -473,6 +484,12 @@ final class GameView: NSView {
                selected: sound.muted, .toggleSound)
         volumeRect = drawSlider(NSRect(x: left + 134, y: y + 3, width: inner - 134, height: 14),
                                 CGFloat(sound.volume), dim: sound.muted)
+        y -= 26
+        text("Narrator", left, y + 4, size: 11, color: NSColor(calibratedWhite: 0.8, alpha: 1))
+        button(narrator.settings.on ? "🗣 Wł." : "🗣 Wył.", NSRect(x: left + 58, y: y, width: 66, height: 20),
+               selected: narrator.settings.on, .narratorToggle)
+        button(showNarratorPanel ? "Ustawienia ✓" : "Ustawienia…", NSRect(x: left + 134, y: y, width: inner - 134, height: 20),
+               selected: showNarratorPanel, .narratorPanel)
         y -= 2
 
         for g in ToolGroup.allCases {
@@ -490,8 +507,9 @@ final class GameView: NSView {
         y -= 24
         text("KRÓLESTWA (\(civsAlive.count)) · kliknij, by zmienić nazwę", left, y, size: 10, bold: true,
              color: NSColor(calibratedWhite: 0.6, alpha: 1))
-        // Tyle królestw, ile zmieści się nad stopką (najwyżej 5).
-        let fit = max(1, min(5, Int((y - 50) / 17)))
+        // Tyle królestw, ile zmieści się nad stopką (najwyżej 5); miejsce zostaje też na listę wojen.
+        let warRows = min(3, world.wars.count)
+        let fit = max(2, min(5, Int((y - 50 - CGFloat(warRows > 0 ? 22 + warRows * 17 : 0)) / 17)))
         let top = civsAlive.sorted { $0.pop > $1.pop }.prefix(fit)
         if top.isEmpty {
             y -= 17
@@ -501,10 +519,29 @@ final class GameView: NSView {
             y -= 17
             nsColor(c.color).setFill()
             NSBezierPath(roundedRect: NSRect(x: left, y: y + 2, width: 10, height: 10), xRadius: 2, yRadius: 2).fill()
-            let war = c.enemies.isEmpty ? "" : " ⚔️"
+            let war = c.enemies.isEmpty ? "" : " ⚔️\(c.enemies.count)"
             text("\(c.name) · \(c.race.name) · 👥\(c.pop) 🏠\(c.houses)\(war)", left + 16, y, size: 11)
             text("✎", left + inner - 12, y, size: 11, color: NSColor(calibratedWhite: 0.6, alpha: 1))
             buttons.append((NSRect(x: left, y: y - 1, width: inner, height: 16), .renameCiv(c.id)))
+        }
+
+        // Wojny: kto komu wypowiedział (kliknięcie pokazuje front)
+        if warRows > 0 {
+            y -= 22
+            text("WOJNY (\(world.wars.count)) · kliknij, by zobaczyć front", left, y, size: 10, bold: true,
+                 color: NSColor(calibratedRed: 1, green: 0.45, blue: 0.4, alpha: 1))
+            for (k, w) in world.wars.sorted(by: { $0.since > $1.since }).prefix(warRows).enumerated() {
+                y -= 17
+                let a = world.civs[w.a], d = world.civs[w.d]
+                nsColor(a.color).setFill()
+                NSBezierPath(roundedRect: NSRect(x: left, y: y + 2, width: 10, height: 10), xRadius: 2, yRadius: 2).fill()
+                nsColor(d.color).setFill()
+                NSBezierPath(roundedRect: NSRect(x: left + 12, y: y + 2, width: 10, height: 10), xRadius: 2, yRadius: 2).fill()
+                let years = max(0, (world.tick - w.since) / TICKS_PER_YEAR)
+                text("\(a.name) ⚔️→ \(d.name) · \(years) l. · polegli \(w.lossA):\(w.lossD)", left + 28, y, size: 11)
+                _ = k
+                if let i = world.wars.firstIndex(of: w) { buttons.append((NSRect(x: left, y: y - 1, width: inner, height: 16), .focusWar(i))) }
+            }
         }
 
         // Kronika
@@ -585,6 +622,13 @@ final class GameView: NSView {
         case .resetZoom: zoom = 1; clampCam()
         case .releaseControl: releaseControl()
         case .toggleSound: toggleSound()
+        case .narratorToggle: narrator.update { $0.on.toggle() }
+        case .narratorPanel: showNarratorPanel.toggle()
+        case .narrKind(let k): narrator.update { s in if s.kinds.contains(k) { s.kinds.remove(k) } else { s.kinds.insert(k) } }
+        case .narrRate(let d): narrator.update { $0.rate += d }
+        case .narrVolume(let d): narrator.update { $0.volume += d }
+        case .narrTest: narrator.test()
+        case .focusWar(let i): focusWar(i)
         case .saveWorld: saveWorld()
         case .loadWorld: loadWorld()
         case .stat, .weapon, .armor, .toggleShield, .toggleImmortal, .potionAdd, .potionDrink,
@@ -712,7 +756,7 @@ final class GameView: NSView {
             handle(a)
             return
         }
-        if heroPanelRect.contains(p) { return }
+        if heroPanelRect.contains(p) || narratorPanelRect.contains(p) { return }
         // Sterowana postać: lewy przycisk to akcja postaci (albo wybór innej w trybie wyboru).
         if let c = world.controlled, c.alive {
             guard tileAt(p) != nil else { return }

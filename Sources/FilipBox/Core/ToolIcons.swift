@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 /// Pikselowe ikonki narzędzi (16×16), rysowane z map znaków i palety.
 enum ToolIcons {
@@ -165,10 +165,8 @@ enum ToolIcons {
         }
     }
 
-    private static var cache: [Tool: CGImage] = [:]
-
-    static func image(_ t: Tool) -> CGImage? {
-        if let c = cache[t] { return c }
+    /// Piksele ikonki (ARGB, 0 = przezroczysty), 16 × 16.
+    static func pixels(_ t: Tool) -> [UInt32] {
         let n = size
         var px = [UInt32](repeating: 0, count: n * n)
         for (y, row) in art(t).prefix(n).enumerated() {
@@ -176,14 +174,6 @@ enum ToolIcons {
                 if let c = palette[ch] { px[y * n + x] = 0xFF00_0000 | c }
             }
         }
-        let img = px.withUnsafeMutableBytes { raw -> CGImage? in
-            guard let ctx = CGContext(data: raw.baseAddress, width: n, height: n, bitsPerComponent: 8,
-                                      bytesPerRow: n * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-            else { return nil }
-            return ctx.makeImage()
-        }
-        cache[t] = img
-        return img
+        return px
     }
 }

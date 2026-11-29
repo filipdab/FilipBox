@@ -1,6 +1,6 @@
 import Foundation
 
-/// Zapis całego świata do pliku .filipbox (JSON skompresowany LZFSE).
+/// Zapis całego świata do pliku .filipbox.
 struct SaveFile: Codable {
     static let currentVersion = 1
 
@@ -41,6 +41,7 @@ struct SaveFile: Codable {
     var rng: UInt64
     var tick, nextId: Int
     var controlled: Int?
+    var wars: [War]?
 }
 
 enum SaveError: LocalizedError {
@@ -84,24 +85,34 @@ extension World {
                         heat: data(heat), owner: data(owner),
                         creatures: cs, civs: ks, villages: villages.map { SaveFile.V(id: $0.id, civ: $0.civ, x: $0.x, y: $0.y, alive: $0.alive) },
                         events: events, rng: rng.state, tick: tick, nextId: nextId,
-                        controlled: controlled.flatMap { $0.alive ? $0.id : nil })
+                        controlled: controlled.flatMap { $0.alive ? $0.id : nil }, wars: wars)
     }
 
+    /// Format 2: nagłówek + JSON (bez kompresji, ten sam plik działa na macOS i Linuksie).
     func save(to url: URL) throws {
-        let json = try JSONEncoder().encode(snapshot())
-        let packed = try (json as NSData).compressed(using: .lzfse) as Data
-        var out = Data("FILIPBOX1\n".utf8)
-        out.append(packed)
+        var out = Data("FILIPBOX2\n".utf8)
+        out.append(try JSONEncoder().encode(snapshot()))
         try out.write(to: url, options: .atomic)
     }
 
     static func load(from url: URL) throws -> World {
         let raw = try Data(contentsOf: url)
-        let magic = Data("FILIPBOX1\n".utf8)
-        guard raw.count > magic.count, raw.prefix(magic.count) == magic else { throw SaveError.notASave }
+        let v1 = Data("FILIPBOX1\n".utf8), v2 = Data("FILIPBOX2\n".utf8)
+        guard raw.count > v2.count else { throw SaveError.notASave }
         let json: Data
-        do { json = try (raw.dropFirst(magic.count) as NSData).decompressed(using: .lzfse) as Data }
-        catch { throw SaveError.broken("nie da się rozpakować") }
+        if raw.prefix(v2.count) == v2 {
+            json = Data(raw.dropFirst(v2.count))
+        } else if raw.prefix(v1.count) == v1 {
+            // Starsze zapisy z macOS (JSON skompresowany LZFSE).
+            #if canImport(Darwin)
+            do { json = try (Data(raw.dropFirst(v1.count)) as NSData).decompressed(using: .lzfse) as Data }
+            catch { throw SaveError.broken("nie da się rozpakować") }
+            #else
+            throw SaveError.broken("zapis ze starszej wersji dla macOS — otwórz go na Macu i zapisz ponownie")
+            #endif
+        } else {
+            throw SaveError.notASave
+        }
         let s: SaveFile
         do { s = try JSONDecoder().decode(SaveFile.self, from: json) }
         catch { throw SaveError.broken("zły format danych") }
@@ -158,6 +169,10 @@ extension World {
         tick = s.tick
         nextId = max(s.nextId, (creatures.map { $0.id }.max() ?? -1) + 1)
         controlled = s.controlled.flatMap { byId[$0] }
+        // Wojny: z zapisu, a w starszych zapisach odtworzone z list wrogów (bez wiedzy, kto zaczął).
+        let nc = civs.count
+        wars = (s.wars ?? []).filter { $0.a >= 0 && $0.d >= 0 && $0.a < nc && $0.d < nc && $0.a != $0.d }
+        for c in civs { for e in c.enemies where c.id < e && warIndex(c.id, e) == nil { wars.append(War(a: c.id, d: e, since: tick)) } }
         rebuildGrid()
         log("💾 Wczytano zapis świata")
     }

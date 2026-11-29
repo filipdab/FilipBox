@@ -187,6 +187,10 @@ final class World {
     var blasts: [(x: Double, y: Double, r: Double, nuke: Bool)] = []
     /// Dźwięki zdarzeń do odtworzenia przez widok (opróżniane co klatkę).
     var sounds: [Sfx] = []
+    /// Wojny: kto komu ją wypowiedział, od kiedy, straty.
+    var wars: [War] = []
+    /// Wiadomości dla narratora (opróżniane przez widok co klatkę).
+    var narration: [(Narr, String)] = []
 
     func sfx(_ s: Sfx) {
         if sounds.count < 16 && !sounds.contains(s) { sounds.append(s) }
@@ -342,6 +346,11 @@ final class World {
         for c in creatures where c.alive && c.civ >= 0 { civs[c.civ].pop += 1 }
         let snapshot = creatures
         for c in snapshot where c.alive { update(c) }
+        if let h = controlled, !h.alive {
+            controlled = nil
+            log("💀 Twój ludzik \(h.name) zginął")
+            narrate(.hero, "Twoja postać, \(h.name), zginęła.")
+        }
         creatures.removeAll { !$0.alive }
         for civ in civs where civ.alive && (tick + civ.id) % 20 == 0 { updateCiv(civ) }
         updateTiles()
@@ -654,7 +663,8 @@ final class World {
                 forEachNear(c.x, c.y, 8) { o in
                     if o.race == c.race && o.civ < 0 { o.civ = civ.id; o.village = v.id }
                 }
-                sfx(.civFounded); log("Powstała cywilizacja \(civ.name) (\(c.race.name))")
+                sfx(.civFounded); log("👑 Powstało królestwo \(civLabel(civ)) · \(c.race.name)")
+                narrate(.kingdoms, "Powstało nowe królestwo \(civ.name), \(colorName(civ).0). Rasa: \(c.race.name.lowercased()).")
             }
         }
     }
@@ -733,7 +743,7 @@ final class World {
         civ.starving = civ.food < 0
         if civ.food < 0 { civ.food = 0 }
 
-        for e in Array(civ.enemies) where !civs[e].alive { civ.enemies.remove(e) }
+        for e in Array(civ.enemies) where !civs[e].alive { endWar(civ.id, e, announce: false) }
 
         guard !live.isEmpty else { return }
 
@@ -806,19 +816,11 @@ final class World {
                         }
                         if close { break }
                     }
-                    if close {
-                        civ.enemies.insert(o.id)
-                        o.enemies.insert(civ.id)
-                        sfx(.war); log("⚔️ \(civ.name) wypowiada wojnę \(o.name)!")
-                    }
+                    if close { startWar(civ, o) }
                 }
             }
         }
-        for e in Array(civ.enemies) where rng.chance(0.01) {
-            civ.enemies.remove(e)
-            civs[e].enemies.remove(civ.id)
-            sfx(.peace); log("🕊 Pokój między \(civ.name) a \(civs[e].name)")
-        }
+        for e in Array(civ.enemies) where rng.chance(0.01) { endWar(civ.id, e, announce: true) }
     }
 
     func collapse(_ civ: Civ) {
@@ -832,7 +834,9 @@ final class World {
         }
         for v in villages where v.civ == civ.id { v.alive = false }
         for o in civs { o.enemies.remove(civ.id) }
-        sfx(.collapse); log("💀 Cywilizacja \(civ.name) upadła")
+        wars.removeAll { $0.involves(civ.id) }
+        sfx(.collapse); log("💀 Królestwo \(civLabel(civ)) upadło")
+        narrate(.kingdoms, "Królestwo \(civ.name), \(colorName(civ).0), upadło.")
     }
 
     // MARK: Ogień, lawa, wzrost
@@ -973,14 +977,14 @@ final class World {
                 }
             }
             hurt(cx, cy, Double(R) + 1, 9999)
-            log("☄️ Meteoryt uderzył w świat!")
+            log("☄️ Meteoryt uderzył w świat!"); narrate(.disasters, "Meteoryt uderzył w świat!")
         case .volcano:
             circle(cx, cy, 5) { i, d in
                 if d <= 2 { setTerrain(i, .lava); heat[i] = 520 }
                 else if !terrain[i].isWater && rng.chance(0.5) { ignite(i) }
             }
             hurt(cx, cy, 3, 9999)
-            log("🌋 Wybuchł wulkan!")
+            log("🌋 Wybuchł wulkan!"); narrate(.disasters, "Wybuchł wulkan!")
         case .earthquake:
             let R = max(r, 8)
             circle(cx, cy, R) { i, _ in
@@ -990,12 +994,12 @@ final class World {
                 if building[i] != .none && rng.chance(0.4) { destroyBuilding(i) }
             }
             hurt(cx, cy, Double(R), 25)
-            log("🌍 Trzęsienie ziemi!")
+            log("🌍 Trzęsienie ziemi!"); narrate(.disasters, "Trzęsienie ziemi!")
         case .plague:
             forEachNear(Double(cx), Double(cy), Double(r + 4)) { c in
                 if !c.race.isAnimal { c.sick = 600 }
             }
-            log("☣️ Wybuchła zaraza!")
+            log("☣️ Wybuchła zaraza!"); narrate(.disasters, "Wybuchła zaraza!")
         case .bless:
             var blessed = Set<Int>()
             circle(cx, cy, r + 3) { i, _ in
@@ -1047,7 +1051,7 @@ final class World {
             hurt(cx, cy, Double(R) * 0.8, 9999)
             hurt(cx, cy, Double(R), 70)
             blasts.append((Double(cx) + 0.5, Double(cy) + 0.5, Double(R), true))
-            log("☢️ Zrzucono bombę atomową!")
+            log("☢️ Zrzucono bombę atomową!"); narrate(.disasters, "Zrzucono bombę atomową!")
         }
     }
 

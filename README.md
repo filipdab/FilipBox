@@ -62,6 +62,15 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
 - **Zapis świata:** „Zapisz świat” (⌘S) i „Wczytaj” (⌘O) na pasku albo w menu „Świat”.
   Zapis obejmuje cały świat: mapę, istoty z ekwipunkiem, królestwa, osady i kronikę.
   Domyślny folder: `~/Library/Application Support/FilipBox/Zapisy` (pliki `.filipbox`).
+- **Wojny:** na mapie widać, kto kogo atakuje: strzałka w kolorze napastnika prowadzi od jego
+  osady do najbliższej osady obrońcy (ze skrzyżowanymi mieczami pośrodku), granice z wrogiem
+  migają na czerwono, najeźdźcy niosą chorągiew swojego królestwa, a walczący mają nad głową
+  czerwone miecze. Na pasku jest lista „Wojny”: kto wypowiedział, komu, od ilu lat i ilu
+  poległo po obu stronach. Kliknięcie wojny przybliża mapę na front.
+- **Narrator:** przycisk „Narrator” na pasku włącza głos, który ogłasza ważne wydarzenia, np.
+  „Królestwo Velania, czerwone, wypowiedziało wojnę królestwu Draor, niebieskiemu”. W „Ustawieniach”
+  wybierzesz, o czym mówi (wojny i pokój, nowe i upadłe królestwa, katastrofy, Twoja postać),
+  tempo i głośność. Na macOS używa systemowego głosu (polski, np. Zosia, jeśli jest zainstalowany).
 - **Nazwy królestw:** kliknij królestwo na liście po prawej albo wybierz
   „Zmień nazwę” i kliknij jego terytorium.
 - **Szerokość pędzla:** suwak (1–30) działa na teren, moce i bomby.
