@@ -1,0 +1,33 @@
+name: Linux
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: swift:6.0-jammy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Zależności (SDL2)
+        run: apt-get update && apt-get install -y --no-install-recommends libsdl2-dev pkg-config
+      - name: Budowanie
+        run: swift build -c release
+      - name: Test zapisu, wojen i narratora
+        run: .build/release/FilipBox --selftest
+      - name: Zrzut ekranu (bez okna)
+        run: .build/release/FilipBox --snapshot zrzut-linux.bmp 1400 940 --wars
+      - name: Paczka
+        run: |
+          mkdir -p FilipBox-linux
+          cp .build/release/FilipBox README.md FilipBox-linux/
+          tar czf FilipBox-linux-x86_64.tar.gz FilipBox-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FilipBox-linux-x86_64
+          path: |
+            FilipBox-linux-x86_64.tar.gz
+            zrzut-linux.bmp

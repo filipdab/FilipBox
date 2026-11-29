@@ -2,7 +2,7 @@
 
 Sandbox, w którym jesteś bogiem: kształtuj ląd, zasiedlaj świat stworzeniami,
 zsyłaj katastrofy i patrz, jak rodzą się (i upadają) cywilizacje.
-Natywna gra na macOS napisana w Swift (AppKit), bez zewnętrznych bibliotek.
+Gra na macOS (Swift, AppKit) i Linuksa (Swift, SDL2), bez innych zewnętrznych bibliotek.
 
 ![FilipBox – cały świat](docs/screenshot.png)
 
@@ -33,6 +33,38 @@ open FilipBox.app
 ```
 
 Możesz przeciągnąć `FilipBox.app` do folderu Programy.
+
+## Linux
+
+Ta sama gra działa na Linuksie (okno SDL2, własna pikselowa czcionka, dźwięk przez SDL).
+
+Potrzebne: Swift 5.9 lub nowszy (https://www.swift.org/install/linux/) i biblioteka SDL2:
+
+```bash
+sudo apt install libsdl2-dev pkg-config
+```
+
+(Fedora: `sudo dnf install SDL2-devel`, Arch: `sudo pacman -S sdl2`.)
+
+Budowanie i uruchomienie, w folderze `FilipBox`:
+
+```bash
+swift build -c release
+.build/release/FilipBox
+```
+
+Narrator na Linuksie mówi przez `spd-say` albo `espeak-ng` — doinstaluj jeden z nich:
+
+```bash
+sudo apt install speech-dispatcher espeak-ng
+```
+
+Zapisy światów trafiają do `~/.local/share/FilipBox/Zapisy` (te same pliki `.filipbox` co na macOS).
+Na Linuksie zapis i wczytanie to Ctrl+S i Ctrl+O. Gotową wersję dla x86_64 buduje też GitHub Actions
+(zakładka Actions → „Linux” → plik `FilipBox-linux-x86_64`).
+
+Kod: `Sources/FilipBox/Core` – wspólna gra, `Mac` – wersja macOS (AppKit), `Linux` – wersja SDL2.
+Na każdym systemie `swift build` buduje tylko jego wersję.
 
 ## Jak grać
 
@@ -106,4 +138,5 @@ Możesz przeciągnąć `FilipBox.app` do folderu Programy.
 - `Sound.swift` – efekty dźwiękowe (synteza w kodzie)
 - `Hero.swift`, `HeroPanel.swift` – ekwipunek, cechy i panel sterowanej postaci
 - `Save.swift` – zapis i wczytanie świata
+- `Wars.swift`, `Narrator.swift` – wojny (kto kogo atakuje) i narrator
 - `About.swift` – dane autora
